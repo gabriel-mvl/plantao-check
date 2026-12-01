@@ -238,6 +238,13 @@ const PCDoc = (() => {
             </div>
           </div>`;
       }
+      if (c.type === 'textarea') {
+        return `
+          <div class="modal-form-group">
+            <label>${_esc(c.label)}</label>
+            <textarea id="pcdoc_${c.id}" rows="4" placeholder="${_esc(c.placeholder || '')}"></textarea>
+          </div>`;
+      }
       if (c.type === 'select') {
         const opts = (c.options || []).map(o =>
           `<option value="${_esc(o.value)}">${_esc(o.label)}</option>`
@@ -278,13 +285,13 @@ const PCDoc = (() => {
         <div id="pcdocPreview"
              style="background:var(--bg-input);border:1px solid var(--border);
                     border-radius:var(--radius);padding:.9rem;font-size:.8rem;
-                    max-height:280px;overflow-y:auto;line-height:1.7"></div>
+                    line-height:1.7"></div>
         <div class="email-aviso" style="margin-top:.6rem">
-          &#9888; Imprimir em duas vias: uma para o interessado, uma para o processo.
+          Imprima em duas vias: uma para o interessado e outra para o procedimento.
         </div>
         <div class="copy-bar" style="margin-top:.6rem">
-          <button class="btn-copy" id="pcdocBtnCopy" onclick="PCDoc._copy()">&#128203; Copiar texto</button>
-          <button class="btn-print-doc" onclick="PCDoc._print()">&#128424; Imprimir</button>
+          <button type="button" class="btn-copy" id="pcdocBtnCopy" onclick="PCDoc._copy()">Copiar texto</button>
+          <button type="button" class="btn-primary" onclick="PCDoc._print()">Imprimir / PDF</button>
         </div>
       </div>`;
 
@@ -380,8 +387,14 @@ const PCDoc = (() => {
       return;
     }
 
+    // Texto digitado pelo usuário é escapado antes de entrar no HTML do documento
+    const camposSeguros = {};
+    Object.keys(campos).forEach(k => {
+      camposSeguros[k] = typeof campos[k] === 'string' ? _esc(campos[k]).replace(/"/g, '&quot;') : campos[k];
+    });
+
     // Generate body HTML
-    const corpoHtml = doc.gerar(campos, u, { dataExtenso: _dataExtenso(), unidade: u });
+    const corpoHtml = doc.gerar(camposSeguros, u, { dataExtenso: _dataExtenso(), unidade: u });
 
     // Full doc HTML for print
     const fullHtml = _docHtml(u, doc.titulo, corpoHtml);
@@ -408,7 +421,7 @@ const PCDoc = (() => {
     }
 
     const btn = document.getElementById('pcdocBtnCopy');
-    if (btn) { btn.textContent = '📋 Copiar texto'; btn.className = 'btn-copy'; }
+    if (btn) { btn.textContent = 'Copiar texto'; btn.className = 'btn-copy'; }
   }
 
   // ── IMPRIMIR ──────────────────────────────────────────────
@@ -442,9 +455,9 @@ const PCDoc = (() => {
     navigator.clipboard.writeText(text).then(() => {
       const btn = document.getElementById('pcdocBtnCopy');
       if (btn) {
-        btn.textContent = '✓ Copiado!';
+        btn.textContent = 'Copiado';
         btn.className = 'btn-copy copied';
-        setTimeout(() => { btn.textContent = '📋 Copiar texto'; btn.className = 'btn-copy'; }, 2500);
+        setTimeout(() => { btn.textContent = 'Copiar texto'; btn.className = 'btn-copy'; }, 2500);
       }
     });
   }
@@ -599,9 +612,9 @@ const PCDoc = (() => {
         <div id="pcdocPreview"
              style="background:var(--bg-input);border:1px solid var(--border);
                     border-radius:var(--radius);padding:.9rem;font-size:.8rem;
-                    max-height:280px;overflow-y:auto;line-height:1.7"></div>
+                    line-height:1.7"></div>
         <div style="display:flex;gap:.5rem;margin-top:.6rem">
-          <button class="btn-primary" onclick="PCDoc._print()" style="flex:1;margin:0">🖨 Imprimir / PDF</button>
+          <button class="btn-primary" onclick="PCDoc._print()" style="flex:1;margin:0">Imprimir / PDF</button>
         </div>
       </div>`;
 
@@ -663,6 +676,11 @@ const PCDoc = (() => {
   };
 
 })();
+
+// Escapa texto digitado antes de inseri-lo no HTML dos documentos
+PCDoc._escTxt = function(v) {
+  return String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+};
 
 // ── REGISTRO DE DOCUMENTOS ────────────────────────────────────
 
@@ -933,9 +951,9 @@ PCDoc._addTroca = function() {
   const data       = document.getElementById('alteracaoData')?.value;
   const turno      = document.getElementById('alteracaoTurno')?.value;
   const carreiraE  = document.getElementById('alteracaoCarreiraEntra')?.value?.trim();
-  const nomeERaw   = document.getElementById('alteracaoNomeEntra')?.value?.trim();
+  const nomeERaw   = PCDoc._escTxt(document.getElementById('alteracaoNomeEntra')?.value?.trim());
   const carreiraS  = document.getElementById('alteracaoCarreiraSai')?.value?.trim();
-  const nomeSRaw   = document.getElementById('alteracaoNomeSai')?.value?.trim();
+  const nomeSRaw   = PCDoc._escTxt(document.getElementById('alteracaoNomeSai')?.value?.trim());
   const ferial      = document.getElementById('alteracaoFeriado')?.checked || false;
   const sobreaviso  = document.getElementById('alteracaoSobreaviso')?.checked || false;
 
@@ -976,7 +994,7 @@ PCDoc._gerarAlteracao = function() {
   if (!u) { if (typeof showToast === 'function') showToast('Selecione a unidade policial.'); return; }
 
   const cidade   = u.mun || u.nome;
-  const delegado = document.getElementById('alteracaoDelegado')?.value?.trim() || '';
+  const delegado = PCDoc._escTxt(document.getElementById('alteracaoDelegado')?.value?.trim() || '');
 
   const linhasTrocas = PCDoc._trocas.map(function(t) {
     const dia      = PCDoc._diaSemana(t.data);
@@ -1409,13 +1427,13 @@ PCDoc._fonarRenderStep1 = function() {
   var sub = document.getElementById('pcdocModalSub');
   if (sub) sub.textContent = 'Como deseja prosseguir?';
 
-  var opt = function(modo, icon, title, desc) {
+  var opt = function(modo, iconHtml, title, desc) {
     return '<div id="fonar_opt_' + modo + '" style="display:flex;align-items:flex-start;gap:.75rem;' +
       'padding:.9rem 1rem;background:var(--bg-surface);border:2px solid var(--border);' +
       'border-radius:var(--radius);cursor:pointer;transition:border-color .15s,background .15s" ' +
       'onclick="PCDoc._fonarSelecionaModo(\'' + modo + '\')">' +
       '<div style="width:38px;height:38px;border-radius:8px;background:var(--accent-dim);display:flex;' +
-        'align-items:center;justify-content:center;flex-shrink:0;font-size:1.1rem">' + icon + '</div>' +
+        'align-items:center;justify-content:center;flex-shrink:0;color:var(--text-accent)">' + iconHtml + '</div>' +
       '<div style="flex:1"><div style="font-weight:700;font-family:var(--font-display);font-size:.87rem;' +
         'margin-bottom:.2rem;color:var(--text-primary)">' + title + '</div>' +
         '<div style="font-size:.76rem;color:var(--text-secondary);line-height:1.45">' + desc + '</div>' +
@@ -1424,9 +1442,9 @@ PCDoc._fonarRenderStep1 = function() {
 
   el.innerHTML =
     '<div style="display:flex;flex-direction:column;gap:.75rem;margin-top:.25rem">' +
-    opt('vitima','&#128424;','Imprimir para a vítima preencher',
+    opt('vitima',(typeof icon==='function'?icon('printer'):''),'Imprimir para a vítima preencher',
       'Gera o formulário em branco com caixas e linhas para preenchimento manuscrito') +
-    opt('profissional','&#128101;','Preenchimento pelo profissional',
+    opt('profissional',(typeof icon==='function'?icon('clipboard-pen'):''),'Preenchimento pelo profissional',
       'Registra as respostas no sistema e gera o formulário com as alternativas marcadas') +
     '</div>' +
     '<div style="margin-top:1rem;text-align:right">' +
@@ -1480,9 +1498,9 @@ PCDoc._fonarRenderStep2 = function() {
     '<div id="fonarOutput" class="hidden">' +
       '<div class="email-output-label" style="margin-top:.75rem">Documento gerado:</div>' +
       '<div id="fonarPreview" style="background:var(--bg-input);border:1px solid var(--border);' +
-        'border-radius:var(--radius);padding:.9rem;font-size:.8rem;max-height:220px;overflow-y:auto;line-height:1.7"></div>' +
+        'border-radius:var(--radius);padding:.9rem;font-size:.8rem;line-height:1.7"></div>' +
       '<div style="display:flex;gap:.5rem;margin-top:.6rem">' +
-        '<button class="btn-primary" onclick="PCDoc._print()" style="flex:1;margin:0">&#128424; Imprimir / PDF</button>' +
+        '<button class="btn-primary" onclick="PCDoc._print()" style="flex:1;margin:0">Imprimir / PDF</button>' +
       '</div></div>';
 
   var btnRow =
@@ -1523,7 +1541,7 @@ PCDoc._fonarRenderStep2 = function() {
   }
 
   el.innerHTML =
-    '<div style="max-height:60vh;overflow-y:auto;padding-right:.2rem">' +
+    '<div>' +
     bl('Unidade policial') + unitBlock +
     bl('Identificação das Partes') + camposHtml +
     bl('Bloco I — Histórico de violência') +
@@ -1598,7 +1616,7 @@ PCDoc._gerarFonarFinal = function() {
   var campos = {};
   (PCSP_DOCS.fonar.campos || []).forEach(function(f) {
     var el = document.getElementById('pcdoc_' + f.id);
-    campos[f.id] = el ? el.value.trim() : '';
+    campos[f.id] = el ? PCDoc._escTxt(el.value.trim()) : '';
   });
 
   var corpo = PCDoc._fonarModo === 'vitima'
@@ -1627,7 +1645,7 @@ PCDoc._fonarColetarRespostas = function() {
   });
   ['p1','p2','p3','p4','p5','p6','p7','p8'].forEach(function(pid) {
     var el = document.getElementById('ftxt_' + pid);
-    r[pid] = el ? el.value.trim() : '';
+    r[pid] = el ? PCDoc._escTxt(el.value.trim()) : '';
   });
   var rad = document.querySelector('input[name="frad_concordou"]:checked');
   r['concordou'] = rad ? rad.value : '';

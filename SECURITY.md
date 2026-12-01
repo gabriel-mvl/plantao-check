@@ -39,10 +39,9 @@ Você também pode usar o recurso de **Security Advisories** do GitHub para repo
 Este projeto é uma aplicação frontend estática hospedada no GitHub Pages. O escopo de segurança inclui:
 
 - Vazamento de dados de usuários autenticados
-- Falhas no fluxo de autenticação por código OTP
+- Falhas no fluxo de autenticação (código por e-mail ou Google) e nas políticas de Row Level Security do Supabase
 - Exposição indevida de chaves ou credenciais no código-fonte
 - Cross-site scripting (XSS) nos templates de documentos gerados
-- Vulnerabilidades no Cloudflare Worker que atua como proxy de e-mail
 
 ### Fora do escopo
 

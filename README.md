@@ -17,21 +17,26 @@ O PlantãoCheck é uma ferramenta prática para uso durante o plantão policial,
 | Camada | Tecnologia |
 |--------|-----------|
 | Hospedagem | GitHub Pages |
-| Frontend | HTML, CSS, JavaScript puro (sem frameworks) |
-| Autenticação | E-mail + código OTP via Cloudflare Worker → Brevo API |
-| Banco de dados | Supabase (plantões e histórico) |
-| PWA | Service Worker + Web App Manifest |
+| Frontend | HTML, CSS e JavaScript puro (sem frameworks nem build) |
+| Autenticação | Supabase Auth — código por e-mail (OTP) ou Google (OAuth/PKCE) |
+| Autorização | Row Level Security no Postgres: cada usuário só acessa os próprios registros |
+| Banco de dados | Supabase (perfil/lotação, checklists em andamento e histórico, checklists personalizados) |
+| PWA | Service Worker + Web App Manifest, funciona offline |
+| Interface | Fontes IBM Plex e ícones Lucide servidos localmente; tema claro, escuro ou do sistema |
 | Documentos | Motor PCDoc (HTML para impressão com cabeçalho PCSP) |
 
 ---
 
-## Autenticação
+## Autenticação e segurança
 
-- Acesso exclusivo para e-mails `.gov.br`
-- Fluxo: tela de login → usuário informa e-mail institucional → código de 6 dígitos enviado por e-mail → validação → acesso ao app
-- Sessão de 8 horas (localStorage)
-- Envio de e-mail via **Cloudflare Worker** (`plantaocheck-email.plantaocheck.workers.dev`) que repassa para a **API Brevo**, mantendo a chave de API fora do repositório público
-- Remetente: `plantaocheck@gmail.com`
+- Acesso exclusivo para e-mails `.gov.br`, **verificado no servidor** (gatilho em `auth.users`), inclusive no login com Google.
+- O código de acesso é gerado, enviado e conferido pelo Supabase; o navegador nunca o conhece.
+- Sessão gerenciada pelo Supabase (token renovado automaticamente); "Sair" encerra a sessão.
+- Todas as tabelas com RLS; a chave publicável do repositório não dá acesso a dados sem login.
+- Texto digitado é escapado antes de ser inserido no HTML de documentos, modelos e listas.
+- No primeiro acesso o usuário informa **departamento e unidade**; a lotação fica na tabela `perfis`, pode ser alterada em **Ajustes** e preenche automaticamente o cabeçalho dos documentos e o campo "Delegacia" dos e-mails.
+
+Configuração do Supabase (SQL, e-mail, Google, URLs): **[docs/CONFIGURACAO-SUPABASE.md](docs/CONFIGURACAO-SUPABASE.md)**.
 
 ---
 
@@ -39,26 +44,32 @@ O PlantãoCheck é uma ferramenta prática para uso durante o plantão policial,
 
 ```
 plantao-check/
-├── index.html              # Tela de login
-├── app.html                # Tela principal do app
+├── index.html              # Login (código por e-mail ou Google)
+├── app.html                # App (rotas por hash: #/checklists, #/ajustes…)
 ├── pre-atendimento.html    # Formulário de pré-atendimento
-├── manifest.json           # Configuração PWA
-├── sw.js                   # Service Worker (cache offline)
-├── css/
-│   └── style.css           # Estilos globais (tema claro/escuro)
-├── js/
-│   ├── app.js              # Lógica principal do app
-│   ├── auth.js             # Autenticação (OTP via Brevo)
-│   ├── artigos.js          # Base de dados de legislação
-│   ├── checklists.js       # Checklists de ocorrência + referências
-│   ├── pcsp-doc.js         # Motor de documentos oficiais (PCDoc)
-│   ├── pcsp-units.js       # Lista de unidades da PCSP
-│   ├── quesitos.js         # Quesitos periciais por crime
-│   ├── supabase.js         # Integração Supabase
-│   └── templates.js        # Modelos de texto para BO
-└── icons/
-    ├── icon-192.png
-    └── icon-512.png
+├── sobre.html              # Sobre o projeto
+├── manifest.json / sw.js   # PWA e cache offline
+├── css/style.css           # Design system (tokens claro/escuro, componentes)
+├── css/print.css           # Impressão do checklist
+├── fonts/                  # IBM Plex Sans/Mono (OFL)
+├── vendor/supabase.js      # supabase-js 2.49.4 (UMD)
+├── supabase/migrations/    # SQL: RLS, regra de e-mail e tabela de perfis
+├── docs/                   # Configuração do Supabase
+└── js/
+    ├── theme.js            # Tema claro/escuro/sistema
+    ├── icons.js            # Ícones Lucide (SVG inline)
+    ├── supabase.js         # Cliente, Auth e acesso a dados
+    ├── auth.js             # Tela de login
+    ├── catalog.js          # Catálogo único (menu, início e busca) e links
+    ├── app.js              # Rotas, telas, busca global, ajustes, sincronização
+    ├── checklists.js       # Checklists de ocorrência + referências
+    ├── templates.js        # Modelos de texto e de e-mail
+    ├── artigos.js          # Legislação
+    ├── quesitos.js         # Quesitos periciais
+    ├── bopm.js             # Códigos de ocorrência (R.O./BOPM)
+    ├── pcsp-units.js       # Unidades da PCSP
+    ├── pcsp-doc.js         # Motor de documentos (PCDoc) + documentos
+    └── pcsp-doc-certidao.js
 ```
 
 ---
@@ -70,8 +81,7 @@ plantao-check/
 | Recurso | Descrição |
 |---------|-----------|
 | **Checklist de Ocorrência** | Seleção do tipo de ocorrência (flagrante, vítima, TCO etc.) com checklist interativo por seções. Suporte a observações por item. |
-| **Relatório do Plantão** | Registro manual dos BOs do turno (número, natureza, circunscrição, flagrante). Imprimível. |
-| **Rotina do Plantão** | Checklist de procedimentos obrigatórios do turno (comunicações, destinação de presos, etc.). |
+| **Histórico** | Checklists finalizados e em andamento, salvos na conta; podem ser reabertos em qualquer aparelho. |
 | **Orientações Gerais** | Referência rápida com regras e procedimentos do plantão (menores, flagrante, acidentes, audiência de custódia etc.). |
 | **Tabela IC / IML** | Tabela de natureza e objetivo das requisições periciais por tipo de ocorrência. |
 
@@ -85,6 +95,8 @@ plantao-check/
 | **Quesitos Periciais** | Manual oficial PCSP de quesitos por tipo de crime, com busca. |
 | **Legislação** | Artigos de lei organizados por tema, com busca e cópia rápida. |
 | **Pré-Atendimento** | Formulário de triagem para coleta inicial de dados da ocorrência antes da lavratura. |
+| **Códigos de ocorrência** | Tabela de naturezas do R.O./BOPM (PMESP/GCM), com busca. |
+| **Busca global** | `Ctrl + K` (ou `/`) procura em atalhos, checklists, e-mails, quesitos, artigos, códigos e links. |
 
 ---
 
@@ -100,7 +112,7 @@ Documentos gerados com cabeçalho oficial PCSP (brasão + unidade selecionada), 
 | **FONAR** | Formulário Nacional de Avaliação de Risco — Violência Doméstica e Familiar contra a Mulher. Campos de identificação das partes, 25 perguntas distribuídas em 4 blocos, assinatura da vítima, bloco do profissional, rodapé institucional CNJ/CNMP |
 | **Troca de Plantão** | Lista dinâmica de trocas (data + turno + carreira + nome), assinaturas individuais, bloco "Nada a opor" com delegado titular centralizado |
 
-**Motor PCDoc:** todos os documentos usam o mesmo motor (`pcsp-doc.js`) com seletor de departamento → unidade, campos configuráveis por documento, pré-visualização inline e botão de impressão/PDF.
+**Motor PCDoc:** todos os documentos usam o mesmo motor (`pcsp-doc.js`) com seletor de departamento → unidade (pré-preenchido com a lotação do perfil), campos configuráveis por documento, pré-visualização inline e botão de impressão/PDF.
 
 ---
 
@@ -137,27 +149,16 @@ Links diretos para sistemas policiais, exibidos inline na home e na sidebar:
 ## PWA
 
 - Instalável em dispositivos móveis via banner exibido automaticamente
-- Funciona parcialmente offline (arquivos estáticos cacheados via Service Worker)
+- Funciona offline após o primeiro acesso (páginas, documentos, fontes e ícones em cache); o progresso dos checklists é salvo no aparelho e sincronizado quando a conexão volta
 - Ícones 192×192 e 512×512
 
 ---
 
 ## Configuração de Infraestrutura
 
-### Cloudflare Worker
-- **Nome:** `plantaocheck-email`
-- **URL:** `https://plantaocheck-email.plantaocheck.workers.dev`
-- **Função:** proxy para a API Brevo, mantendo a chave secreta fora do repositório
-- **Variável secreta:** `BREVO_API_KEY` (configurada no painel do Cloudflare)
-- **Validação:** aceita apenas e-mails com domínio `.gov.br`
-
-### Brevo
-- Plataforma de envio de e-mail transacional
-- Remetente verificado: `plantaocheck@gmail.com`
-- Template do e-mail: gerado pelo Worker (HTML inline com identidade visual do PlantãoCheck)
-
-### Supabase
-- Armazena dados de plantões abertos e histórico de ocorrências por usuário
+- **Supabase:** autenticação (e-mail OTP + Google), banco e RLS — passo a passo em [docs/CONFIGURACAO-SUPABASE.md](docs/CONFIGURACAO-SUPABASE.md).
+- **Brevo:** usado como servidor SMTP do Supabase para envio dos códigos.
+- O antigo Cloudflare Worker `plantaocheck-email` não é mais utilizado e deve ser desativado.
 
 ---
 
@@ -179,7 +180,7 @@ Cada modelo é definido em `TEMPLATES.nomeTemplate` com:
 
 ### Convenções
 - CSS inline nos templates de documento (sem dependência de classes externas)
-- Acentos em strings JS via unicode escapes (`\u00e3`, `\u00e9` etc.)
+- Arquivos em UTF-8; textos novos podem usar acentuação direta
 - Todo campo de radio usa `value` com acentuação correta para saída no texto gerado
 - Campos opcionais marcados com `required: false`
 

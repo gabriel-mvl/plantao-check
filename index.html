@@ -2,163 +2,99 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Plantão Check — Acesso</title>
-  <meta name="theme-color" content="#0f1623" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Entrar — PlantãoCheck</title>
+  <meta name="description" content="Ferramenta de apoio ao plantão policial." />
+  <meta name="theme-color" content="#ffffff" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="PlantãoCheck" />
   <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="preload" href="fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <script src="js/theme.js"></script>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body class="auth-page">
 
-  <div class="auth-bg">
-    <div class="auth-grid"></div>
-    <div class="auth-glow"></div>
-  </div>
+  <main class="auth-layout">
+    <div class="auth-panel">
 
-  <div class="auth-container">
-
-    <div class="auth-brand">
-      <div class="brand-badge">
-        <span class="badge-icon">&#9878;</span>
-      </div>
-      <h1 class="brand-title">Plant&#227;o<span class="brand-accent">Check</span></h1>
-      <p class="brand-sub">Sistema de Checklist do Plant&#227;o Policial</p>
-    </div>
-
-    <!-- STEP 1: E-MAIL -->
-    <div class="auth-card" id="emailPanel">
-      <div class="card-header">
-        <h2>Acesso</h2>
-        <p>Informe seu e-mail institucional para receber o c&#243;digo de acesso</p>
+      <div class="brand">
+        <span class="brand-mark"><i data-icon="list-checks"></i></span>
+        <span class="brand-name">PlantãoCheck</span>
       </div>
 
-      <div class="form-group">
-        <label>E-mail institucional</label>
-        <div class="email-split-wrap">
-          <input type="text" id="loginUser" placeholder="nome.sobrenome"
-                 autocomplete="username" autofocus
-                 oninput="syncLoginEmail()" onkeydown="if(event.key==='Tab'){event.preventDefault();document.getElementById('loginSuffix').focus()}" />
-          <select id="loginSuffix" onchange="syncLoginEmail()">
-            <option value="@policiacivil.sp.gov.br">@policiacivil.sp.gov.br</option>
-            <option value="outro">Outro sufixo...</option>
-          </select>
-        </div>
-        <input type="text" id="loginSuffixCustom" class="hidden"
-               placeholder="@orgao.gov.br"
-               style="margin-top:.4rem"
-               oninput="syncLoginEmail()" />
-        <input type="hidden" id="loginEmail" />
-      </div>
+      <!-- PASSO 1 -->
+      <section id="emailPanel" aria-labelledby="authTitle">
+        <h1 class="auth-title" id="authTitle">Entrar</h1>
+        <p class="auth-lead">Acesso exclusivo para e-mails institucionais <strong>.gov.br</strong>.</p>
 
-      <div id="emailMsg" class="auth-msg hidden"></div>
-
-      <button class="btn-primary" id="btnRequestCode" onclick="handleRequestCode()">
-        Receber c&#243;digo por e-mail
-      </button>
-
-      <p class="auth-hint">Apenas e-mails <strong>.gov.br</strong> s&#227;o aceitos</p>
-    </div>
-
-    <!-- STEP 2: VERIFICATION CODE -->
-    <div class="auth-card hidden" id="verifyPanel">
-      <div class="card-header">
-        <h2>Verificar c&#243;digo</h2>
-        <p>C&#243;digo enviado para <strong id="verifyEmailDisplay"></strong></p>
-      </div>
-
-      <div class="form-group code-group">
-        <input type="text" inputmode="numeric" maxlength="1" class="code-digit" id="d1" oninput="digitNext(this, 'd2')" />
-        <input type="text" inputmode="numeric" maxlength="1" class="code-digit" id="d2" oninput="digitNext(this, 'd3')" onkeydown="digitBack(event, this, 'd1')" />
-        <input type="text" inputmode="numeric" maxlength="1" class="code-digit" id="d3" oninput="digitNext(this, 'd4')" onkeydown="digitBack(event, this, 'd2')" />
-        <input type="text" inputmode="numeric" maxlength="1" class="code-digit" id="d4" oninput="digitNext(this, 'd5')" onkeydown="digitBack(event, this, 'd3')" />
-        <input type="text" inputmode="numeric" maxlength="1" class="code-digit" id="d5" oninput="digitNext(this, 'd6')" onkeydown="digitBack(event, this, 'd4')" />
-        <input type="text" inputmode="numeric" maxlength="1" class="code-digit" id="d6" oninput="digitNext(this, null)" onkeydown="digitBack(event, this, 'd5')" />
-      </div>
-
-      <div id="verifyMsg" class="auth-msg hidden"></div>
-
-      <button class="btn-primary" onclick="handleVerify()">Entrar</button>
-
-      <div class="resend-area">
-        <div class="resend-countdown hidden" id="resendCountdown">
-          <span class="resend-wait-icon">&#8987;</span>
-          Aguarde <strong id="resendTimer">1:30</strong> para solicitar um novo c&#243;digo
-        </div>
-        <button class="btn-resend hidden" id="btnResend" onclick="resendCode()">
-          &#8635; Reenviar c&#243;digo
+        <button type="button" class="btn btn-outline btn-block btn-lg" id="btnGoogle">
+          <svg class="google-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.2-.1-2.3-.4-3.5z"/></svg>
+          Continuar com Google
         </button>
-        <a href="#" class="auth-link" onclick="switchPanel('emailPanel')">Usar outro e-mail</a>
+        <p class="field-hint center">Funciona com contas Google criadas com o e-mail institucional.</p>
+
+        <div class="divider"><span>ou receba um código por e-mail</span></div>
+
+        <form id="emailForm" novalidate>
+          <div class="field">
+            <label for="loginEmail">E-mail institucional</label>
+            <input type="text" id="loginEmail" name="email" inputmode="email"
+                   autocomplete="username" autocapitalize="off" spellcheck="false"
+                   placeholder="nome.sobrenome@policiacivil.sp.gov.br" />
+            <p class="field-hint" id="emailHint">Digitando só o usuário, completamos com @policiacivil.sp.gov.br.</p>
+          </div>
+          <div id="emailMsg" class="auth-msg hidden" role="alert"></div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnRequestCode">Enviar código</button>
+        </form>
+      </section>
+
+      <!-- PASSO 2 -->
+      <section id="verifyPanel" class="hidden" aria-labelledby="verifyTitle">
+        <button type="button" class="btn-link back-link" id="btnBack"><i data-icon="arrow-left"></i> Trocar e-mail</button>
+        <h1 class="auth-title" id="verifyTitle">Confira seu e-mail</h1>
+        <p class="auth-lead">Enviamos um código para <strong id="verifyEmailDisplay"></strong>. Ele expira em alguns minutos.</p>
+
+        <form id="verifyForm" novalidate>
+          <div class="field">
+            <label for="otpCode">Código de acesso</label>
+            <input type="text" id="otpCode" class="otp-input" inputmode="numeric"
+                   autocomplete="one-time-code" maxlength="10" placeholder="000000" />
+          </div>
+          <div id="verifyMsg" class="auth-msg hidden" role="alert"></div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnVerify">Entrar</button>
+        </form>
+
+        <p class="resend">
+          <span id="resendCountdown">Reenviar código em <strong id="resendTimer">1:00</strong></span>
+          <button type="button" class="btn-link hidden" id="btnResend">Reenviar código</button>
+        </p>
+      </section>
+
+      <div id="authLoading" class="auth-loading hidden" aria-live="polite">
+        <i data-icon="loader-circle" class="spin"></i> Verificando sessão…
       </div>
+
+      <footer class="auth-footer">
+        <p>Ferramenta de apoio operacional independente, <strong>sem vínculo institucional</strong> com a Polícia Civil do Estado de São Paulo. Checklists em andamento e o perfil ficam vinculados à sua conta, protegidos por controle de acesso individual.</p>
+        <p><a href="sobre.html">Sobre o PlantãoCheck</a></p>
+      </footer>
     </div>
+  </main>
 
-    <!-- AVISO LEGAL -->
-    <div class="legal-notice">
-      <span class="legal-icon">&#9888;</span>
-      <span>
-        Este aplicativo &#233; uma ferramenta de apoio operacional desenvolvida de forma independente.
-        <strong>N&#227;o possui qualquer v&#237;nculo institucional</strong> com a Pol&#237;cia Civil do
-        Estado de S&#227;o Paulo ou com qualquer &#243;rg&#227;o p&#250;blico.
-        <strong>Nenhum dado inserido &#233; armazenado em servidores externos.</strong>
-        O uso &#233; de responsabilidade exclusiva do usu&#225;rio.
-      </span>
-    </div>
-
-    <div class="app-credit">Desenvolvido com &#10024; por Gabriel Vital &mdash; <a href="sobre.html" style="color:inherit;opacity:.7">Sobre o app</a></div>
-
-    <!-- PWA INSTALL BANNER — mobile only -->
-    <div class="install-banner hidden" id="installBanner">
-      <span class="install-icon">&#128241;</span>
-      <span>Instale o app para acesso r&#225;pido e sess&#227;o de 15 dias</span>
-      <button onclick="installPWA()">Instalar</button>
-      <button class="install-close" onclick="document.getElementById('installBanner').classList.add('hidden')">&#215;</button>
-    </div>
-
-
-
+  <div class="install-banner hidden" id="installBanner" role="dialog" aria-label="Instalar aplicativo">
+    <span>Instale o app para abrir mais rápido no celular.</span>
+    <button type="button" class="btn btn-primary btn-sm" id="btnInstall">Instalar</button>
+    <button type="button" class="icon-btn" id="btnInstallClose" aria-label="Fechar"><i data-icon="x"></i></button>
   </div>
 
+  <script src="js/icons.js"></script>
+  <script src="vendor/supabase.js"></script>
+  <script src="js/supabase.js"></script>
   <script src="js/auth.js"></script>
-  <script>
-    // ── SERVICE WORKER ─────────────────────────────────────
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js')
-          .then(reg => console.log('[SW] Registrado:', reg.scope))
-          .catch(err => console.warn('[SW] Erro (não crítico):', err));
-      });
-    }
-
-    // ── PWA INSTALL PROMPT — mobile only ───────────────────
-    let deferredPrompt = null;
-    window.addEventListener('beforeinstallprompt', e => {
-      e.preventDefault();
-      deferredPrompt = e;
-      // Only show on mobile/tablet
-      if (window.innerWidth <= 768) {
-        const banner = document.getElementById('installBanner');
-        if (banner) banner.classList.remove('hidden');
-      }
-    });
-
-    function installPWA() {
-      if (!deferredPrompt) return;
-      deferredPrompt.prompt();
-      deferredPrompt.userChoice.then(() => {
-        deferredPrompt = null;
-        document.getElementById('installBanner')?.classList.add('hidden');
-      });
-    }
-
-    window.addEventListener('appinstalled', () => {
-      document.getElementById('installBanner')?.classList.add('hidden');
-    });
-
-
-  </script>
 </body>
 </html>

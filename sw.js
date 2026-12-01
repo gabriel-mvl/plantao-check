@@ -1,129 +1,87 @@
 /* ============================================================
-   PLANTÃO CHECK — Service Worker v1
-   Cache estratégico para funcionamento offline
+   PLANTÃO CHECK — Service Worker v4
+   - Páginas (navegação): rede primeiro, cache como reserva offline.
+   - Arquivos estáticos: cache imediato + atualização em segundo plano.
+   - Supabase (dados e login): nunca passa pelo cache.
    ============================================================ */
 
-const CACHE_NAME   = 'plantaocheck-v10';
-const CACHE_STATIC = 'plantaocheck-static-v10';
+const VERSION = 'v4.0.0';
+const CACHE_STATIC = 'plantaocheck-static-' + VERSION;
+const CACHE_RUNTIME = 'plantaocheck-runtime-' + VERSION;
 
-// Arquivos essenciais para funcionamento offline
-// Derive base path from sw.js location (works on GitHub Pages subdirs)
-const BASE = self.location.pathname.replace('/sw.js', '');
+const BASE = self.location.pathname.replace(/sw\.js$/, '');
 
 const STATIC_ASSETS = [
-  BASE + '/',
-  BASE + '/index.html',
-  BASE + '/app.html',
-  BASE + '/pre-atendimento.html',
-  BASE + '/css/style.css',
-  BASE + '/css/print.css',
-  BASE + '/js/app.js',
-  BASE + '/js/auth.js',
-  BASE + '/js/checklists.js',
-  BASE + '/js/templates.js',
-  BASE + '/js/artigos.js',
-  BASE + '/js/quesitos.js',
-  BASE + '/js/supabase.js',
-];
+  '', 'index.html', 'app.html', 'pre-atendimento.html', 'sobre.html', 'manifest.json',
+  'css/style.css', 'css/print.css',
+  'vendor/supabase.js',
+  'js/theme.js', 'js/icons.js', 'js/supabase.js', 'js/auth.js', 'js/app.js', 'js/catalog.js',
+  'js/checklists.js', 'js/templates.js', 'js/artigos.js', 'js/quesitos.js', 'js/bopm.js',
+  'js/pcsp-units.js', 'js/pcsp-doc.js', 'js/pcsp-doc-certidao.js',
+  'fonts/ibm-plex-sans-latin-wght-normal.woff2', 'fonts/ibm-plex-sans-latin-ext-wght-normal.woff2',
+  'fonts/ibm-plex-mono-latin-400-normal.woff2', 'fonts/ibm-plex-mono-latin-500-normal.woff2',
+  'icons/icon-192.png', 'icons/icon-512.png',
+].map((p) => BASE + p);
 
-// ── INSTALL: pré-cache dos arquivos estáticos ─────────────────
-self.addEventListener('install', event => {
+self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_STATIC).then(cache => {
-      return cache.addAll(STATIC_ASSETS).catch(err => {
-        console.warn('[SW] Alguns arquivos não puderam ser cacheados:', err);
-      });
-    }).then(() => self.skipWaiting())
+    caches.open(CACHE_STATIC)
+      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .then(() => self.skipWaiting())
   );
 });
 
-// ── ACTIVATE: limpa caches antigos ───────────────────────────
-self.addEventListener('activate', event => {
+self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(
-        keys
-          .filter(k => k !== CACHE_NAME && k !== CACHE_STATIC)
-          .map(k => caches.delete(k))
-      )
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_STATIC && k !== CACHE_RUNTIME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
-// ── FETCH: estratégia cache-first para estáticos,
-//          network-first para API ──────────────────────────────
-self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
 
-  // Supabase e EmailJS: sempre tentar network, sem cache
-  if (
-    url.hostname.includes('supabase.co') ||
-    url.hostname.includes('emailjs.com') ||
-    url.hostname.includes('api.emailjs.com')
-  ) {
-    event.respondWith(
-      fetch(event.request).catch(() => {
-        return new Response(
-          JSON.stringify({ error: 'offline' }),
-          { headers: { 'Content-Type': 'application/json' }, status: 503 }
-        );
-      })
-    );
-    return;
-  }
+  // Login e dados: sempre direto na rede
+  if (url.hostname.endsWith('supabase.co') || url.hostname.endsWith('viacep.com.br')) return;
 
-  // Fontes e CDNs externos: cache-first com fallback
-  if (
-    url.hostname.includes('fonts.googleapis.com') ||
-    url.hostname.includes('fonts.gstatic.com') ||
-    url.hostname.includes('cdn.jsdelivr.net')
-  ) {
+  // Navegação: rede primeiro (inclui retorno do login com ?code=), cache se offline
+  if (req.mode === 'navigate') {
     event.respondWith(
-      caches.match(event.request).then(cached => {
-        if (cached) return cached;
-        return fetch(event.request).then(response => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
-          return response;
-        }).catch(() => cached || new Response('', { status: 503 }));
-      })
-    );
-    return;
-  }
-
-  // Arquivos locais (.html, .css, .js): cache-first, revalida em background
-  if (
-    url.pathname.endsWith('.html') ||
-    url.pathname.endsWith('.css')  ||
-    url.pathname.endsWith('.js')   ||
-    url.pathname === '/'
-  ) {
-    event.respondWith(
-      caches.match(event.request).then(cached => {
-        const networkFetch = fetch(event.request).then(response => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_STATIC).then(c => c.put(event.request, clone));
+      fetch(req)
+        .then((res) => {
+          if (res.ok && url.origin === self.location.origin && !url.search) {
+            const copy = res.clone();
+            caches.open(CACHE_STATIC).then((c) => c.put(url.pathname, copy));
           }
-          return response;
-        }).catch(() => null);
-
-        return cached || networkFetch;
-      })
+          return res;
+        })
+        .catch(() => caches.match(url.pathname).then((r) => r || caches.match(BASE + 'app.html')))
     );
     return;
   }
 
-  // Default: network com fallback para cache
-  event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
-  );
+  // Estáticos do próprio app e brasão dos documentos: cache + revalidação
+  const sameOrigin = url.origin === self.location.origin;
+  const brasao = url.hostname === 'upload.wikimedia.org';
+  if (sameOrigin || brasao) {
+    event.respondWith(
+      caches.match(req, { ignoreSearch: sameOrigin }).then((cached) => {
+        const network = fetch(req).then((res) => {
+          if (res.ok || res.type === 'opaque') {
+            const copy = res.clone();
+            caches.open(sameOrigin ? CACHE_STATIC : CACHE_RUNTIME).then((c) => c.put(req, copy));
+          }
+          return res;
+        }).catch(() => cached);
+        return cached || network;
+      })
+    );
+  }
 });
 
-// ── MENSAGENS DO CLIENTE ──────────────────────────────────────
-self.addEventListener('message', event => {
+self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
-  if (event.data?.type === 'CLEAR_CACHE') {
-    caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k))));
-  }
 });

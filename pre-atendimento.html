@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pré-Atendimento — Plantão Check</title>
   <style>
+    @font-face { font-family: 'IBM Plex Sans'; font-weight: 100 700; font-display: swap; src: url('fonts/ibm-plex-sans-latin-wght-normal.woff2') format('woff2-variations'); }
     /* ── SCREEN ── */
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: 'Segoe UI', Arial, sans-serif;
+      font-family: 'IBM Plex Sans', 'Segoe UI', Arial, sans-serif;
       background: #f0f2f8;
       color: #1a2035;
       padding: 2rem 1rem;
@@ -22,12 +23,12 @@
     .screen-sub { font-size: .85rem; color: #546080; margin-top: .2rem; }
     .btn-print {
       padding: .65rem 1.3rem;
-      background: #2563eb; color: #fff;
+      background: #1f4fb8; color: #fff;
       border: none; border-radius: 8px;
       font-size: .9rem; font-weight: 700;
       cursor: pointer; display: flex; align-items: center; gap: .4rem;
     }
-    .btn-print:hover { background: #1d4ed8; }
+    .btn-print:hover { background: #1a439d; }
 
     /* ── FORM CARD ── */
     .form-card {
@@ -53,7 +54,7 @@
       font-size: 1.4rem; color: #fff;
     }
     .form-brand-name { font-size: 1.3rem; font-weight: 800; letter-spacing: -.03em; }
-    .form-brand-name span { color: #2563eb; }
+    .form-brand-name span { color: #1f4fb8; }
     .form-brand-sub { font-size: .7rem; color: #9aa5bf; font-family: monospace; text-transform: uppercase; letter-spacing: .06em; margin-top: .15rem; }
     .form-title-block { text-align: right; }
     .form-title-main { font-size: 1rem; font-weight: 700; color: #1a2035; text-transform: uppercase; letter-spacing: .04em; }

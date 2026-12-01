@@ -1,277 +1,193 @@
 /* ============================================================
-   PLANTÃO CHECK — Auth Module v3
-   Acesso por e-mail + código de verificação (sem cadastro)
-   Envio via Cloudflare Worker → Brevo
+   PLANTÃO CHECK — Tela de login
+   Código por e-mail (Supabase Auth OTP) ou Google (OAuth/PKCE).
+   O código é gerado, enviado e conferido pelo servidor; o navegador
+   nunca tem acesso a ele.
    ============================================================ */
 
-const WORKER_URL = 'https://plantaocheck-email.plantaocheck.workers.dev';
+const DEFAULT_SUFFIX = '@policiacivil.sp.gov.br';
+const RESEND_WAIT_S = 60;
 
-const SESSION_DURATION_MS = 8 * 60 * 60 * 1000;
+const $ = (id) => document.getElementById(id);
 
-// ── STORAGE ──────────────────────────────────────────────────
-const DB = {
-  getPending : ()  => JSON.parse(localStorage.getItem('pc_pending')  || '{}'),
-  savePending: (p) => localStorage.setItem('pc_pending', JSON.stringify(p)),
-  setSession : (u) => localStorage.setItem('pc_session', JSON.stringify({ ...u, expiresAt: Date.now() + SESSION_DURATION_MS })),
-  getSession : ()  => {
-    const s = JSON.parse(localStorage.getItem('pc_session') || 'null');
-    if (!s) return null;
-    if (Date.now() > s.expiresAt) { localStorage.removeItem('pc_session'); return null; }
-    return s;
-  },
-  clearSession: () => localStorage.removeItem('pc_session'),
-};
-
-// ── GUARD ────────────────────────────────────────────────────
-(function () {
-  if (DB.getSession() && window.location.pathname.includes('index')) {
-    window.location.href = 'app.html';
-  }
-})();
-
-// ── UTILITIES ────────────────────────────────────────────────
-function validateEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.gov\.br$/.test(email.trim().toLowerCase());
-}
-
-function syncLoginEmail() {
-  const user    = (document.getElementById('loginUser')?.value || '').trim();
-  const sel     = document.getElementById('loginSuffix');
-  const custom  = document.getElementById('loginSuffixCustom');
-  const hidden  = document.getElementById('loginEmail');
-
-  if (sel?.value === 'outro') {
-    custom?.classList.remove('hidden');
-    const suf = (custom?.value || '').trim();
-    if (hidden) hidden.value = user + suf;
-  } else {
-    custom?.classList.add('hidden');
-    const suf = sel?.value || '@policiacivil.sp.gov.br';
-    if (hidden) hidden.value = user + suf;
-  }
-}
-
-function generateCode() {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+function normalizeEmail(raw) {
+  let v = String(raw || '').trim().toLowerCase();
+  if (v && !v.includes('@')) v += DEFAULT_SUFFIX;
+  return v;
 }
 
 function showMsg(id, text, type = 'error') {
-  const el = document.getElementById(id);
+  const el = $(id);
   if (!el) return;
   el.textContent = text;
   el.className = `auth-msg ${type}`;
-  el.classList.remove('hidden');
 }
+function hideMsg(id) { $(id)?.classList.add('hidden'); }
 
-function hideMsg(id) {
-  const el = document.getElementById(id);
-  if (el) el.classList.add('hidden');
-}
-
-function togglePw(inputId, btn) {
-  const input = document.getElementById(inputId);
-  if (!input) return;
-  input.type = input.type === 'password' ? 'text' : 'password';
-  btn.textContent = input.type === 'password' ? '👁' : '🙈';
+function setBusy(btn, busy, label) {
+  if (!btn) return;
+  if (busy) { btn.dataset.label = btn.textContent; btn.textContent = label; btn.disabled = true; }
+  else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; }
 }
 
 function switchPanel(panelId) {
-  ['emailPanel', 'verifyPanel'].forEach(id => {
-    document.getElementById(id)?.classList.add('hidden');
-  });
-  document.getElementById(panelId)?.classList.remove('hidden');
-  if (panelId === 'emailPanel') stopResendCountdown();
+  ['emailPanel', 'verifyPanel'].forEach(id => $(id)?.classList.toggle('hidden', id !== panelId));
+  if (panelId === 'emailPanel') { stopCountdown(); $('loginEmail')?.focus(); }
+  else $('otpCode')?.focus();
 }
 
-// ── DIGIT INPUT ──────────────────────────────────────────────
-function digitNext(input, nextId) {
-  input.value = input.value.replace(/[^0-9]/g, '').slice(-1);
-  if (input.value && nextId) document.getElementById(nextId)?.focus();
+function friendlyError(err) {
+  const m = String(err?.message || err || '').toLowerCase();
+  if (m.includes('rate') || m.includes('seconds') || m.includes('security purposes'))
+    return 'Muitas tentativas. Aguarde um minuto e tente novamente.';
+  if (m.includes('expired') || m.includes('invalid') || m.includes('token'))
+    return 'Código inválido ou expirado. Confira o e-mail mais recente ou peça um novo código.';
+  if (m.includes('database error') || m.includes('institucion') || m.includes('gov.br'))
+    return 'Este e-mail não é institucional (.gov.br). Use o e-mail funcional.';
+  if (m.includes('signups not allowed')) return 'Cadastro de novos usuários desativado.';
+  if (m.includes('fetch') || m.includes('network')) return 'Sem conexão com o servidor. Verifique sua internet.';
+  return 'Não foi possível concluir o acesso. Tente novamente.';
 }
 
-function digitBack(event, input, prevId) {
-  if (event.key === 'Backspace' && !input.value && prevId) {
-    document.getElementById(prevId)?.focus();
-  }
-}
-
-function getCodeFromInputs() {
-  return ['d1','d2','d3','d4','d5','d6'].map(id => document.getElementById(id)?.value || '').join('');
-}
-
-function clearCodeInputs() {
-  ['d1','d2','d3','d4','d5','d6'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.value = '';
-  });
-  document.getElementById('d1')?.focus();
-}
-
-// ── EMAIL SEND (via Cloudflare Worker) ───────────────────────
-async function sendCodeEmail(toEmail, code) {
-  try {
-    const res = await fetch(WORKER_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: toEmail, code }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && data.ok) return { ok: true };
-    console.error('[Worker] Erro:', data);
-    return { ok: false, error: data.error || res.status };
-  } catch (err) {
-    console.error('[Worker] Erro de rede:', err);
-    return { ok: false, error: err.message };
-  }
-}
-// ── REQUEST CODE (step 1) ─────────────────────────────────────
-async function handleRequestCode() {
+// ── PASSO 1: pedir código ─────────────────────────────────────
+async function requestCode(e) {
+  e?.preventDefault();
   hideMsg('emailMsg');
-  const email = (document.getElementById('loginEmail')?.value || '').trim().toLowerCase();
-
-  if (!validateEmail(email)) {
+  const email = normalizeEmail($('loginEmail').value);
+  if (!Auth.emailPermitido(email)) {
     return showMsg('emailMsg', 'Informe um e-mail institucional válido (.gov.br).');
   }
+  const btn = $('btnRequestCode');
+  setBusy(btn, true, 'Enviando…');
+  const { error } = await Auth.sendCode(email).catch(err => ({ error: err }));
+  setBusy(btn, false);
+  if (error) return showMsg('emailMsg', friendlyError(error));
 
-  const btn = document.getElementById('btnRequestCode');
-  btn.textContent = 'Enviando...';
-  btn.disabled = true;
-
-  const code    = generateCode();
-  const expires = Date.now() + 15 * 60 * 1000;
-
-  const pending = DB.getPending();
-  pending[email] = { code, expires };
-  DB.savePending(pending);
-
-  const result = await sendCodeEmail(email, code);
-
-  btn.textContent = 'Receber código por e-mail';
-  btn.disabled = false;
-
-  if (!result.ok) {
-    const detail = typeof result.error === 'string' ? ` (${result.error})` : '';
-    console.error('[Auth] Falha no envio:', result.error);
-    return showMsg('emailMsg', `Não foi possível enviar o código. Tente novamente ou contate o administrador.${detail}`);
-  }
-
-  document.getElementById('verifyEmailDisplay').textContent = email;
+  $('verifyEmailDisplay').textContent = email;
+  $('otpCode').value = '';
+  hideMsg('verifyMsg');
   switchPanel('verifyPanel');
-  showMsg('verifyMsg', `Código enviado para ${email}. Verifique sua caixa de entrada.`, 'info');
-  document.getElementById('d1')?.focus();
-  startResendCountdown();
+  startCountdown();
 }
 
-// ── VERIFY CODE (step 2) ──────────────────────────────────────
-function handleVerify() {
+// ── PASSO 2: validar código ───────────────────────────────────
+async function verifyCode(e) {
+  e?.preventDefault();
   hideMsg('verifyMsg');
-  const code  = getCodeFromInputs();
-  if (code.length < 6) return showMsg('verifyMsg', 'Digite os 6 dígitos do código.');
-
-  const email   = document.getElementById('verifyEmailDisplay')?.textContent || '';
-  const pending = DB.getPending();
-  const entry   = pending[email];
-
-  if (!entry) return showMsg('verifyMsg', 'Código não encontrado. Solicite um novo.');
-  if (Date.now() > entry.expires) {
-    delete pending[email];
-    DB.savePending(pending);
-    return showMsg('verifyMsg', 'Código expirado. Solicite um novo.');
-  }
-  if (entry.code !== code) return showMsg('verifyMsg', 'Código incorreto. Tente novamente.');
-
-  delete pending[email];
-  DB.savePending(pending);
-
-  // Derive display name from email (part before @)
-  const name = email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-  DB.setSession({ email, name });
-  window.location.href = 'app.html';
+  const token = $('otpCode').value.replace(/\D/g, '');
+  if (token.length < 6) return showMsg('verifyMsg', 'Digite o código completo recebido por e-mail.');
+  const email = $('verifyEmailDisplay').textContent;
+  const btn = $('btnVerify');
+  setBusy(btn, true, 'Verificando…');
+  const { error } = await Auth.verifyCode(email, token).catch(err => ({ error: err }));
+  if (error) { setBusy(btn, false); return showMsg('verifyMsg', friendlyError(error)); }
+  window.location.replace('app.html');
 }
 
-// ── RESEND ────────────────────────────────────────────────────
 async function resendCode() {
-  const email = document.getElementById('verifyEmailDisplay')?.textContent || '';
+  const email = $('verifyEmailDisplay').textContent;
   if (!email) return switchPanel('emailPanel');
-
-  const btn = document.getElementById('btnResend');
-  if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
-
-  clearCodeInputs();
-  hideMsg('verifyMsg');
-
-  const code    = generateCode();
-  const expires = Date.now() + 15 * 60 * 1000;
-  const pending = DB.getPending();
-  pending[email] = { code, expires };
-  DB.savePending(pending);
-
-  const result = await sendCodeEmail(email, code);
-
-  if (!result.ok) {
-    if (btn) { btn.disabled = false; btn.textContent = '↺ Reenviar código'; }
-    return showMsg('verifyMsg', 'Erro ao reenviar. Tente novamente.');
-  }
-
-  showMsg('verifyMsg', 'Novo código enviado! Verifique sua caixa de entrada.', 'success');
-  startResendCountdown();
-}
-
-// ── COUNTDOWN ─────────────────────────────────────────────────
-let _countdownTimer = null;
-const RESEND_WAIT_S  = 90; // 1 minuto e 30 segundos
-
-function startResendCountdown() {
-  clearInterval(_countdownTimer);
-
-  const countdown = document.getElementById('resendCountdown');
-  const timerEl   = document.getElementById('resendTimer');
-  const btn       = document.getElementById('btnResend');
-
-  if (!countdown || !timerEl || !btn) return;
-
-  // Show countdown, hide button
-  countdown.classList.remove('hidden');
-  btn.classList.add('hidden');
+  const btn = $('btnResend');
+  btn.disabled = true;
+  const { error } = await Auth.sendCode(email).catch(err => ({ error: err }));
   btn.disabled = false;
-  btn.textContent = '↺ Reenviar código';
+  if (error) return showMsg('verifyMsg', friendlyError(error));
+  showMsg('verifyMsg', 'Novo código enviado.', 'success');
+  startCountdown();
+}
 
+// ── CONTAGEM PARA REENVIO ─────────────────────────────────────
+let _timer = null;
+function startCountdown() {
+  clearInterval(_timer);
   let remaining = RESEND_WAIT_S;
-
-  function tick() {
-    const m = Math.floor(remaining / 60);
-    const s = remaining % 60;
-    timerEl.textContent = `${m}:${String(s).padStart(2, '0')}`;
-    if (remaining <= 0) {
-      clearInterval(_countdownTimer);
-      countdown.classList.add('hidden');
-      btn.classList.remove('hidden');
-    }
-    remaining--;
-  }
-
+  $('resendCountdown').classList.remove('hidden');
+  $('btnResend').classList.add('hidden');
+  const tick = () => {
+    const m = Math.floor(remaining / 60), s = remaining % 60;
+    $('resendTimer').textContent = `${m}:${String(s).padStart(2, '0')}`;
+    if (remaining-- <= 0) stopCountdown();
+  };
   tick();
-  _countdownTimer = setInterval(tick, 1000);
+  _timer = setInterval(tick, 1000);
+}
+function stopCountdown() {
+  clearInterval(_timer);
+  $('resendCountdown')?.classList.add('hidden');
+  $('btnResend')?.classList.remove('hidden');
 }
 
-function stopResendCountdown() {
-  clearInterval(_countdownTimer);
-  document.getElementById('resendCountdown')?.classList.add('hidden');
-  const btn = document.getElementById('btnResend');
-  if (btn) { btn.classList.remove('hidden'); btn.disabled = false; }
+// ── GOOGLE ────────────────────────────────────────────────────
+async function loginGoogle() {
+  hideMsg('emailMsg');
+  const btn = $('btnGoogle');
+  btn.disabled = true;
+  const { error } = await Auth.google().catch(err => ({ error: err }));
+  if (error) { btn.disabled = false; showMsg('emailMsg', friendlyError(error)); }
 }
 
-// ── LOGOUT (called from app) ──────────────────────────────────
-function handleLogout() {
-  DB.clearSession();
-  window.location.href = 'index.html';
+// ── SESSÃO EXISTENTE / RETORNO DO GOOGLE ──────────────────────
+async function checkExistingSession() {
+  const params = new URLSearchParams(window.location.search + '&' + window.location.hash.slice(1));
+  const oauthError = params.get('error_description') || params.get('error');
+  const hasCode = params.has('code');
+  if (hasCode) $('authLoading').classList.remove('hidden');
+
+  try {
+    const user = await Auth.user();
+    if (user) {
+      if (!Auth.emailPermitido(user.email)) {
+        await Auth.signOut();
+        showMsg('emailMsg', `A conta ${user.email} não usa um e-mail institucional (.gov.br).`);
+      } else {
+        window.location.replace('app.html');
+        return;
+      }
+    }
+  } catch (err) {
+    showMsg('emailMsg', friendlyError(err));
+  }
+  $('authLoading').classList.add('hidden');
+  if (oauthError) showMsg('emailMsg', friendlyError(oauthError));
+  if (hasCode || oauthError) history.replaceState(null, '', window.location.pathname);
 }
 
-// ── ENTER KEY ────────────────────────────────────────────────
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter') return;
-  const emailPanel  = document.getElementById('emailPanel');
-  const verifyPanel = document.getElementById('verifyPanel');
-  if (emailPanel  && !emailPanel.classList.contains('hidden'))  handleRequestCode();
-  else if (verifyPanel && !verifyPanel.classList.contains('hidden')) handleVerify();
+// ── INIT ──────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  hydrateIcons();
+  $('emailForm').addEventListener('submit', requestCode);
+  $('verifyForm').addEventListener('submit', verifyCode);
+  $('btnGoogle').addEventListener('click', loginGoogle);
+  $('btnResend').addEventListener('click', resendCode);
+  $('btnBack').addEventListener('click', () => switchPanel('emailPanel'));
+  $('otpCode').addEventListener('input', (e) => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
+  });
+  $('loginEmail').addEventListener('input', (e) => {
+    const v = e.target.value.trim();
+    $('emailHint').textContent = v && !v.includes('@')
+      ? `Será usado: ${normalizeEmail(v)}`
+      : 'Digitando só o usuário, completamos com @policiacivil.sp.gov.br.';
+  });
+  checkExistingSession();
+  setupInstallBanner();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 });
+
+// ── PWA ───────────────────────────────────────────────────────
+function setupInstallBanner() {
+  let deferred = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferred = e;
+    if (window.matchMedia('(max-width: 768px)').matches) $('installBanner').classList.remove('hidden');
+  });
+  $('btnInstall').addEventListener('click', async () => {
+    if (!deferred) return;
+    deferred.prompt();
+    await deferred.userChoice.catch(() => {});
+    deferred = null;
+    $('installBanner').classList.add('hidden');
+  });
+  $('btnInstallClose').addEventListener('click', () => $('installBanner').classList.add('hidden'));
+}
