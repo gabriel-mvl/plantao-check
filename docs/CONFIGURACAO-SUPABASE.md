@@ -14,8 +14,8 @@ Projeto: `https://chnrhbuwlmwcfkpukery.supabase.co`
 
 O script:
 
-- cria a função `email_permitido()` (regra única: e-mails terminados em `.gov.br`);
-- adiciona um gatilho em `auth.users` que **recusa no servidor** qualquer cadastro fora da regra, inclusive pelo Google;
+- cria a função `email_permitido()` (e-mails terminados em `.gov.br`, regra do login por código);
+- adiciona um gatilho em `auth.users` que **recusa no servidor** cadastros fora da regra (a migração 002 libera o Google para qualquer conta);
 - liga o RLS em `plantoes`, `ocorrencias`, `checklists_custom` e na nova tabela `perfis` (lotação): cada usuário só lê e grava os próprios registros;
 - remove o acesso do papel `anon` (a chave pública sozinha não lê mais nada).
 
@@ -62,7 +62,15 @@ O servidor de e-mail padrão do Supabase envia poucas mensagens por hora. Config
    - *URIs de redirecionamento autorizados*: `https://chnrhbuwlmwcfkpukery.supabase.co/auth/v1/callback`
 2. No Supabase, **Authentication → Sign In / Providers → Google**: ligue e cole o *Client ID* e o *Client Secret*.
 
-Só entram contas Google cujo e-mail termine em `.gov.br` (contas Google criadas com o e-mail institucional ou Google Workspace do órgão). Outras contas recebem a mensagem "Este e-mail não é institucional".
+Qualquer conta Google pode entrar (regra da migração 002). O login por código continua restrito a e-mails `.gov.br`.
+
+### 3.1 Migração 002 — Google para qualquer conta
+
+No **SQL Editor**, execute [`supabase/migrations/002_google_qualquer_conta.sql`](../supabase/migrations/002_google_qualquer_conta.sql). Ela:
+
+- permite o cadastro de contas Google com qualquer e-mail;
+- mantém o bloqueio no servidor para cadastros por código com e-mail fora de `.gov.br`;
+- simplifica as políticas de RLS: cada usuário continua vendo só os próprios registros.
 
 ## 4. URLs permitidas
 

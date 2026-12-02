@@ -43,7 +43,7 @@ function friendlyError(err) {
   if (m.includes('expired') || m.includes('invalid') || m.includes('token'))
     return 'Código inválido ou expirado. Confira o e-mail mais recente ou peça um novo código.';
   if (m.includes('database error') || m.includes('institucion') || m.includes('gov.br'))
-    return 'Este e-mail não é institucional (.gov.br). Use o e-mail funcional.';
+    return 'O código por e-mail é só para endereços .gov.br. Para outros e-mails, use “Continuar com Google”.';
   if (m.includes('signups not allowed')) return 'Cadastro de novos usuários desativado.';
   if (m.includes('fetch') || m.includes('network')) return 'Sem conexão com o servidor. Verifique sua internet.';
   return 'Não foi possível concluir o acesso. Tente novamente.';
@@ -136,9 +136,9 @@ async function checkExistingSession() {
   try {
     const user = await Auth.user();
     if (user) {
-      if (!Auth.emailPermitido(user.email)) {
+      if (!Auth.acessoPermitido(user)) {
         await Auth.signOut();
-        showMsg('emailMsg', `A conta ${user.email} não usa um e-mail institucional (.gov.br).`);
+        showMsg('emailMsg', `O acesso por código é exclusivo para e-mails .gov.br. Use o botão do Google para entrar com ${user.email}.`);
       } else {
         window.location.replace('app.html');
         return;

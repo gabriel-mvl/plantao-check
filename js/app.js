@@ -1207,15 +1207,43 @@ function generateEmail() {
 // ── MODELOS DE TEXTO ──────────────────────────────────────────
 const CONDUTOR_TEXTO = { pm: 'policial militar', gcm: 'guarda municipal', pc: 'policial civil' };
 
-function openTemplate(key) {
+function collectTemplateValues() {
+  const vals = {};
+  $('modalBody').querySelectorAll('input, select, textarea').forEach((el) => {
+    if (el.type === 'radio') { if (el.checked) vals['radio:' + el.name] = el.value; return; }
+    if (el.type === 'checkbox') { if (el.checked) (vals['check:' + el.className] = vals['check:' + el.className] || []).push(el.value); return; }
+    if (el.id) vals[el.id] = el.value;
+  });
+  return vals;
+}
+
+function restoreTemplateValues(vals) {
+  $('modalBody').querySelectorAll('input, select, textarea').forEach((el) => {
+    if (el.type === 'radio') { el.checked = vals['radio:' + el.name] === el.value; return; }
+    if (el.type === 'checkbox') { el.checked = (vals['check:' + el.className] || []).includes(el.value); return; }
+    if (el.id && vals[el.id] !== undefined) el.value = vals[el.id];
+  });
+}
+
+function openTemplate(key, keepValues) {
   const tmpl = TEMPLATES[key];
   if (!tmpl) return;
+  const alreadyOpen = !$('templateModal').classList.contains('hidden');
   S.currentTemplate = key;
   closeSidebar();
   $('modalTitle').textContent = tmpl.title;
+  $('modalSub').textContent = tmpl.subtitle || 'Campos em branco aparecem entre colchetes no texto';
   const condutor = S.occ ? CONDUTOR_TEXTO[S.triage.condutor] : null;
 
-  $('modalBody').innerHTML = tmpl.fields.map((f) => {
+  const variants = tmpl.variants ? `
+    <div class="field">
+      <span class="legend">Formato</span>
+      <div class="segmented" role="group" aria-label="Formato">
+        ${tmpl.variants.map((v) => `<button type="button" data-action="tmpl-variant" data-key="${esc(v.key)}" aria-pressed="${v.key === key}">${esc(v.label)}</button>`).join('')}
+      </div>
+    </div>` : '';
+
+  $('modalBody').innerHTML = variants + tmpl.fields.map((f) => {
     const fid = esc(f.id);
     const label = `${esc(f.label)}${f.required === false ? ' <span style="color:var(--text-muted);font-weight:400">(opcional)</span>' : ''}`;
     if (f.type === 'radio') {
@@ -1246,11 +1274,12 @@ function openTemplate(key) {
       <div class="email-output-label">Texto gerado</div>
       <div class="generated-text-box" id="generatedText"></div>
       <div class="copy-bar">
-        <button type="button" class="btn btn-secondary" data-action="copy-template">${icon('copy', 'sm')}Copiar texto</button>
+        <button type="button" class="btn btn-secondary" data-action="copy-template">${icon('copy', 'sm')}${tmpl.renderAsHtml ? 'Copiar com formatação' : 'Copiar texto'}</button>
         ${key === 'vidaPregressa' ? `<button type="button" class="btn btn-secondary" data-action="share-template">${icon('message-circle', 'sm')}WhatsApp</button>` : ''}
       </div>
     </div>`;
-  openModal('templateModal', 'modalBackdrop');
+  if (keepValues) restoreTemplateValues(keepValues);
+  if (!alreadyOpen) openModal('templateModal', 'modalBackdrop');
 }
 
 function generateTemplate() {
@@ -1272,6 +1301,13 @@ function generateTemplate() {
     const other = $('tmpl_' + f.id + 'Outros');
     if (other) values[f.id + 'Outros'] = other.value.trim() || '[ESPECIFICAR]';
   });
+  if (tmpl.renderAsHtml) {
+    // o modelo monta HTML: o que foi digitado entra escapado
+    Object.keys(values).forEach((k) => {
+      const v = values[k];
+      values[k] = Array.isArray(v) ? v.map(esc) : typeof v === 'string' ? esc(v) : v;
+    });
+  }
   const out = tmpl.generate(values);
   const box = $('generatedText');
   if (tmpl.renderAsHtml) box.innerHTML = out; else box.textContent = out;
@@ -1401,6 +1437,10 @@ function clearLocalData() {
 // ── DOCUMENTOS: unidade padrão do perfil ──────────────────────
 function applyDocDefaults() {
   const p = S.profile;
+  const pre = { perfilNome: p?.nome || S.user?.name || '', unidadeNome: p?.unidade_nome || '' };
+  document.querySelectorAll('#pcdocModalBody [data-prefill]').forEach((el) => {
+    if (!el.value && pre[el.dataset.prefill]) el.value = pre[el.dataset.prefill];
+  });
   const dept = $('pcdocDept');
   if (!p || !dept || dept.value) return;
   dept.value = p.departamento;
@@ -1523,7 +1563,14 @@ const ACTIONS = {
   'print-checklist': () => window.print(),
   'close-template': () => { closeModalEl('templateModal', 'modalBackdrop'); S.currentTemplate = null; },
   'generate-template': generateTemplate,
-  'copy-template': (el) => { const b = $('generatedText'); copyText(b.innerText || b.textContent, el, 'Copiar texto'); },
+  'copy-template': async (el) => {
+    const b = $('generatedText');
+    if (TEMPLATES[S.currentTemplate]?.renderAsHtml) {
+      const ok = await PCDoc.copyRich(b.innerHTML);
+      showToast(ok ? 'Copiado com formatação' : 'Não foi possível copiar');
+    } else copyText(b.innerText || b.textContent, el, 'Copiar texto');
+  },
+  'tmpl-variant': (el) => { if (el.dataset.key !== S.currentTemplate) openTemplate(el.dataset.key, collectTemplateValues()); },
   'share-template': () => { const b = $('generatedText'); window.open('https://wa.me/?text=' + encodeURIComponent(b.innerText || b.textContent), '_blank', 'noopener'); },
   'open-email': (el) => openEmailEditor(el.dataset.id),
   'close-email': () => closeModalEl('emailEditorModal', 'emailEditorBackdrop'),
@@ -1649,7 +1696,7 @@ async function boot() {
   let user = null;
   try { user = await Auth.user(); } catch (e) { user = null; }
   if (!user) { location.replace('index.html'); return; }
-  if (!Auth.emailPermitido(user.email)) { await Auth.signOut(); location.replace('index.html'); return; }
+  if (!Auth.acessoPermitido(user)) { await Auth.signOut(); location.replace('index.html'); return; }
   S.user = user;
 
   migrateLegacyStorage();

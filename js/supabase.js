@@ -10,7 +10,7 @@
 const SUPABASE_URL = 'https://chnrhbuwlmwcfkpukery.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_duHKmS0Yp_T3htsWzzQ9aQ_dqiR9scj';
 
-// Mesma regra aplicada no servidor (public.email_permitido)
+// Regra do login por código (public.email_permitido no servidor)
 const EMAIL_PERMITIDO = /^[^@\s]+@([a-z0-9-]+\.)*gov\.br$/i;
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -47,7 +47,16 @@ const Auth = {
       name: meta.full_name || meta.name || '',
       avatar: meta.avatar_url || meta.picture || '',
       provider: u.app_metadata?.provider || 'email',
+      providers: u.app_metadata?.providers || [],
     };
+  },
+
+  // Google: qualquer conta. Código por e-mail: somente .gov.br.
+  // A mesma regra é aplicada no servidor (supabase/migrations/002_google_qualquer_conta.sql).
+  acessoPermitido(user) {
+    if (!user) return false;
+    const google = user.provider === 'google' || (user.providers || []).includes('google');
+    return google || this.emailPermitido(user.email);
   },
 
   async sendCode(email) {

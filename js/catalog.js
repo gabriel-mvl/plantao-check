@@ -20,9 +20,12 @@ const CATALOG = [
 
   // Documentos oficiais
   { id: 'doc-sangue', cat: 'documentos', icon: 'droplet', title: 'Coleta de sangue', sub: 'Autorização — Resolução CONTRAN 432/2013', action: { doc: 'autorizacaoSangue' } },
+  { id: 'doc-etiqueta', cat: 'documentos', icon: 'tag', title: 'Etiqueta da coleta de sangue', sub: 'Identificação da amostra para o IML', action: { doc: 'etiquetaSangue' } },
   { id: 'doc-celular', cat: 'documentos', icon: 'smartphone', title: 'Extração de celular', sub: 'Autorização de acesso a dados do aparelho', action: { doc: 'autorizacaoCelular' } },
   { id: 'doc-entrada', cat: 'documentos', icon: 'door-open', title: 'Entrada em residência', sub: 'Consentimento — art. 5º, XI, CF', action: { doc: 'autorizacaoEntrada' } },
   { id: 'doc-fonar', cat: 'documentos', icon: 'shield-alert', title: 'FONAR', sub: 'Formulário Nacional de Avaliação de Risco', action: { doc: 'fonar' } },
+  { id: 'doc-mpu', cat: 'documentos', icon: 'shield-check', title: 'Termo de pedido de MPU', sub: 'Questionário e medidas protetivas requeridas', action: { doc: 'termoMPU' } },
+  { id: 'doc-liberacao', cat: 'documentos', icon: 'file-check', title: 'Liberação de corpo necropsiado', sub: 'Termo de declarações + autorização (DGP-10 e 13/93)', action: { doc: 'liberacaoCorpo' } },
   { id: 'doc-troca', cat: 'documentos', icon: 'arrow-left-right', title: 'Troca de plantão', sub: 'Autorização para alteração de escala', action: { doc: 'alteracaoPlantao' } },
   { id: 'doc-certidao', cat: 'documentos', icon: 'stamp', title: 'Certidão', sub: 'Recusas, medida protetiva e texto livre', action: { doc: 'certidao' } },
 
@@ -33,7 +36,8 @@ const CATALOG = [
   { id: 'tpl-representacao', cat: 'modelos', icon: 'gavel', title: 'Representação criminal', sub: 'Manifestação da vítima — art. 38 CPP', action: { template: 'representacaoCriminal' } },
   { id: 'tpl-protetiva', cat: 'modelos', icon: 'shield', title: 'Medida protetiva', sub: 'Lei Maria da Penha — arts. 22 a 24', action: { template: 'medidaProtetiva' } },
   { id: 'tpl-tco', cat: 'modelos', icon: 'file-text', title: 'Lavratura de TCO', sub: 'Termo circunstanciado — Lei 9.099/95', action: { template: 'lavraturaTermoCircunstanciado' } },
-  { id: 'tpl-vida', cat: 'modelos', icon: 'user', title: 'Vida pregressa', sub: 'Art. 6º, IX, CPP — dados do conduzido', action: { template: 'vidaPregressa' } },
+  { id: 'tpl-vida', cat: 'modelos', icon: 'user', title: 'Vida pregressa', sub: 'Peça conjunta ou separada — art. 6º, IX, CPP', action: { template: 'vidaPregressa' } },
+  { id: 'tpl-constatacao', cat: 'modelos', icon: 'flask-conical', title: 'Auto de constatação preliminar', sub: 'Quesitos aos peritos — substância entorpecente', action: { template: 'autoConstatacao' } },
   { id: 'tpl-deliberacao', cat: 'modelos', icon: 'scroll-text', title: 'Deliberação da AP', sub: 'Determinações da autoridade policial', action: { template: 'deliberacaoAP' } },
   { id: 'tpl-desaparecimento', cat: 'modelos', icon: 'user-round-search', title: 'Desaparecimento de pessoa', sub: 'Histórico do BO de desaparecimento', action: { template: 'historicoDesaparecimento' } },
 

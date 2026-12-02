@@ -29,7 +29,7 @@ O PlantãoCheck é uma ferramenta prática para uso durante o plantão policial,
 
 ## Autenticação e segurança
 
-- Acesso exclusivo para e-mails `.gov.br`, **verificado no servidor** (gatilho em `auth.users`), inclusive no login com Google.
+- Login com **Google (qualquer conta)** ou por **código enviado a e-mail `.gov.br`** — regra verificada no servidor (gatilho em `auth.users`).
 - O código de acesso é gerado, enviado e conferido pelo Supabase; o navegador nunca o conhece.
 - Sessão gerenciada pelo Supabase (token renovado automaticamente); "Sair" encerra a sessão.
 - Todas as tabelas com RLS; a chave publicável do repositório não dá acesso a dados sem login.
@@ -108,11 +108,14 @@ Documentos gerados com cabeçalho oficial PCSP (brasão + unidade selecionada), 
 |-----------|------------------|
 | **Autorização de Coleta de Sangue** | Dados do condutor, CPF, data |
 | **Autorização de Extração de Celular** | Qualidade (indiciado/investigado/parte), dados do aparelho, endereço via CEP |
+| **Etiqueta da Coleta de Sangue** | Nome, RG, CPF e BO; várias etiquetas por folha para recorte |
+| **Termo de Pedido de MPU** | Vítima, autor, questionário de 18 perguntas e medidas protetivas requeridas |
+| **Liberação de Corpo Necropsiado** | Termo de declarações + autorização (Portarias DGP-10 e 13/93) |
 | **Autorização de Entrada em Residência** | Declarante, endereço, policial responsável (opcional) |
-| **FONAR** | Formulário Nacional de Avaliação de Risco — Violência Doméstica e Familiar contra a Mulher. Campos de identificação das partes, 25 perguntas distribuídas em 4 blocos, assinatura da vítima, bloco do profissional, rodapé institucional CNJ/CNMP |
+| **FONAR** | Formulário Nacional de Avaliação de Risco (modelo SSP 97/20): identificação, blocos I a IV (perguntas 1 a 27, com 7.a/7.b e 16.a–c), preenchimento pelo profissional e Parte II. Em branco para a vítima ou preenchido no sistema |
 | **Troca de Plantão** | Lista dinâmica de trocas (data + turno + carreira + nome), assinaturas individuais, bloco "Nada a opor" com delegado titular centralizado |
 
-**Motor PCDoc:** todos os documentos usam o mesmo motor (`pcsp-doc.js`) com seletor de departamento → unidade (pré-preenchido com a lotação do perfil), campos configuráveis por documento, pré-visualização inline e botão de impressão/PDF.
+**Motor PCDoc:** todos os documentos podem ser impressos ou **copiados com formatação** (negrito, parágrafos) para colar no Word ou no sistema. Usam o mesmo motor (`pcsp-doc.js`) com seletor de departamento → unidade (pré-preenchido com a lotação do perfil), campos configuráveis por documento, pré-visualização inline e botão de impressão/PDF.
 
 ---
 
@@ -128,7 +131,9 @@ Textos gerados automaticamente para inserção em boletins de ocorrência, com c
 | **Representação Criminal** | Três caminhos: representa agora / não representa + autoria conhecida / não representa + autoria desconhecida. Prazo do art. 38 CPP |
 | **Medida Protetiva** | Seleção múltipla de 12 medidas da Lei Maria da Penha com texto jurídico completo gerado |
 | **Lavratura de TCO** | Texto do Termo Circunstanciado adaptado para 1 pessoa ou mais de 1 pessoa (art. 69/71 Lei 9.099/95) |
-| **Vida Pregressa** | Art. 6º, IX, CPP — 25 campos com perguntas em caixa baixa e respostas em CAIXA ALTA. Campos fechados com radio buttons (sim/não/prejudicado), campos abertos para respostas descritivas. Botão de compartilhamento via WhatsApp |
+| **Auto de Constatação Preliminar** | Quesitos aos peritos com seleção de uma ou mais substâncias; concordância automática de número e gênero |
+| **Auto de Constatação Preliminar** | Quesitos aos peritos com seleção de uma ou mais substâncias; concordância automática de número e gênero |
+| **Vida Pregressa** | Escolha entre peça conjunta (texto corrido) e peça separada ("Informações sobre a vida pregressa", respostas em negrito, cópia com formatação). Art. 6º, IX, CPP — 25 campos com perguntas em caixa baixa e respostas em CAIXA ALTA. Campos fechados com radio buttons (sim/não/prejudicado), campos abertos para respostas descritivas. Botão de compartilhamento via WhatsApp |
 | **Histórico de Desaparecimento** | Histórico completo com 25+ campos, 7 parágrafos corridos, adaptado por gênero do comunicante e do desaparecido. Inclui campos sensíveis (transtorno mental, intenção, ameaças, suspeito) |
 
 ---

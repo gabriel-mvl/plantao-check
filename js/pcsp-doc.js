@@ -107,7 +107,13 @@ const PCDoc = (() => {
   }
 
   // ── DOCUMENTO COMPLETO HTML (para impressão) ───────────────
-  function _docHtml(u, titulo, corpoHtml) {
+  function _docHtml(u, titulo, corpoHtml, opts) {
+    const tituloHtml = String(titulo || '').split('\n').map(_esc).join('<br>');
+    PCDoc._lastCopyHtml =
+      (titulo ? `<p style="text-align:center;margin:0 0 12pt"><strong>${tituloHtml}</strong></p>` : '') + corpoHtml;
+    if (opts && opts.semCabecalho) {
+      return `<div style="font-family:Arial,Helvetica,sans-serif;color:#000;font-size:11pt">${corpoHtml}</div>`;
+    }
     return `
       <div style="font-family:'Times New Roman',Georgia,serif;color:#000;
                   font-size:12pt;line-height:1.85;max-width:680px;
@@ -116,7 +122,7 @@ const PCDoc = (() => {
         <div style="font-family:Arial,Helvetica,sans-serif;text-align:center;
                     font-weight:bold;font-size:13pt;margin-bottom:1.4rem;
                     text-transform:uppercase;letter-spacing:.04em;color:#000">
-          ${_esc(titulo)}
+          ${tituloHtml}
         </div>
         ${corpoHtml}
         ${_footerHtml(u)}
@@ -241,27 +247,46 @@ const PCDoc = (() => {
       if (c.type === 'textarea') {
         return `
           <div class="modal-form-group">
-            <label>${_esc(c.label)}</label>
-            <textarea id="pcdoc_${c.id}" rows="4" placeholder="${_esc(c.placeholder || '')}"></textarea>
+            <label for="pcdoc_${c.id}">${_esc(c.label)}</label>
+            <textarea id="pcdoc_${c.id}" rows="${c.rows || 4}" placeholder="${_esc(c.placeholder || '')}">${_esc(c.default || '')}</textarea>
           </div>`;
+      }
+      const opc = c.required === false ? ' <span class="opt-tag">(opcional)</span>' : '';
+      if (c.type === 'section') {
+        return `<div class="doc-section-title">${_esc(c.label)}</div>${c.hint ? `<p class="field-hint" style="margin:-.35rem 0 .85rem">${_esc(c.hint)}</p>` : ''}`;
+      }
+      if (c.type === 'checks' || c.type === 'radio') {
+        const kind = c.type === 'checks' ? 'checkbox' : 'radio';
+        const items = (c.options || []).map(o => {
+          const val = typeof o === 'string' ? o : o.value;
+          const lab = typeof o === 'string' ? o : (o.label || o.value);
+          const on = (c.type === 'radio' && c.default === val) || (typeof o === 'object' && o.checked);
+          return `<label class="tmpl-check-label"><input type="${kind}" name="pcdoc_${c.id}" value="${_esc(val)}"${on ? ' checked' : ''} /><span>${_esc(lab)}</span></label>`;
+        }).join('');
+        return `
+          <fieldset class="modal-form-group" style="border:0;padding:0;min-width:0">
+            <legend class="legend">${_esc(c.label)}</legend>
+            <div class="${c.type === 'radio' && c.inline !== false ? 'tmpl-radio-group' : 'tmpl-checks'}">${items}</div>
+          </fieldset>`;
       }
       if (c.type === 'select') {
         const opts = (c.options || []).map(o =>
-          `<option value="${_esc(o.value)}">${_esc(o.label)}</option>`
+          `<option value="${_esc(o.value)}"${c.default === o.value ? ' selected' : ''}>${_esc(o.label)}</option>`
         ).join('');
         return `
           <div class="modal-form-group">
-            <label>${_esc(c.label)}</label>
+            <label for="pcdoc_${c.id}">${_esc(c.label)}${opc}</label>
             <select id="pcdoc_${c.id}">
-              <option value="">Selecione...</option>
+              ${c.default ? '' : '<option value="">Selecione...</option>'}
               ${opts}
             </select>
           </div>`;
       }
       return `
         <div class="modal-form-group">
-          <label>${_esc(c.label)}</label>
-          <input type="text" id="pcdoc_${c.id}" placeholder="${_esc(c.placeholder || '')}" autocomplete="off" />
+          <label for="pcdoc_${c.id}">${_esc(c.label)}${opc}</label>
+          <input type="text" id="pcdoc_${c.id}" placeholder="${_esc(c.placeholder || '')}" autocomplete="off"
+                 value="${_esc(c.default || '')}"${c.prefill ? ` data-prefill="${_esc(c.prefill)}"` : ''} />
         </div>`;
     }).join('');
 
@@ -286,13 +311,8 @@ const PCDoc = (() => {
              style="background:var(--bg-input);border:1px solid var(--border);
                     border-radius:var(--radius);padding:.9rem;font-size:.8rem;
                     line-height:1.7"></div>
-        <div class="email-aviso" style="margin-top:.6rem">
-          Imprima em duas vias: uma para o interessado e outra para o procedimento.
-        </div>
-        <div class="copy-bar" style="margin-top:.6rem">
-          <button type="button" class="btn-copy" id="pcdocBtnCopy" onclick="PCDoc._copy()">Copiar texto</button>
-          <button type="button" class="btn-primary" onclick="PCDoc._print()">Imprimir / PDF</button>
-        </div>
+        ${doc.aviso ? `<div class="email-aviso" style="margin-top:.6rem">${_esc(doc.aviso)}</div>` : ''}
+        ${_outputButtons()}
       </div>`;
 
     // Pre-fill date fields
@@ -343,6 +363,16 @@ const PCDoc = (() => {
     // ── Collect field values ──────────────────────────────
     const campos = {};
     (doc.campos || []).forEach(campo => {
+      if (campo.type === 'section') return;
+      if (campo.type === 'checks') {
+        campos[campo.id] = Array.from(document.querySelectorAll(`input[name="pcdoc_${campo.id}"]:checked`)).map(e => e.value);
+        return;
+      }
+      if (campo.type === 'radio') {
+        const r = document.querySelector(`input[name="pcdoc_${campo.id}"]:checked`);
+        campos[campo.id] = r ? r.value : '';
+        return;
+      }
       if (campo.type === 'toggle') {
         const checked = document.getElementById('pcdoc_' + campo.id)?.checked || false;
         campos[campo.id] = checked;
@@ -373,7 +403,7 @@ const PCDoc = (() => {
     const missingLabels = [];
     (doc.campos || []).forEach(campo => {
       if (campo.required === false) return;
-      if (campo.type === 'toggle') return; // optional by nature
+      if (['toggle', 'section', 'checks', 'radio'].includes(campo.type)) return; // opcionais por natureza
       if (campo.type === 'address') {
         const log = document.getElementById('pcdoc_logradouro_' + campo.id)?.value?.trim() || '';
         const num = document.getElementById('pcdoc_numero_'     + campo.id)?.value?.trim() || '';
@@ -390,14 +420,16 @@ const PCDoc = (() => {
     // Texto digitado pelo usuário é escapado antes de entrar no HTML do documento
     const camposSeguros = {};
     Object.keys(campos).forEach(k => {
-      camposSeguros[k] = typeof campos[k] === 'string' ? _esc(campos[k]).replace(/"/g, '&quot;') : campos[k];
+      const v = campos[k];
+      camposSeguros[k] = typeof v === 'string' ? _esc(v).replace(/"/g, '&quot;')
+        : Array.isArray(v) ? v.map(x => _esc(x).replace(/"/g, '&quot;')) : v;
     });
 
     // Generate body HTML
     const corpoHtml = doc.gerar(camposSeguros, u, { dataExtenso: _dataExtenso(), unidade: u });
 
     // Full doc HTML for print
-    const fullHtml = _docHtml(u, doc.titulo, corpoHtml);
+    const fullHtml = _docHtml(u, doc.tituloDocumento || doc.titulo, corpoHtml, { semCabecalho: doc.semCabecalho });
 
     // Store for print/copy
     PCDoc._lastHtml   = fullHtml;
@@ -421,7 +453,7 @@ const PCDoc = (() => {
     }
 
     const btn = document.getElementById('pcdocBtnCopy');
-    if (btn) { btn.textContent = 'Copiar texto'; btn.className = 'btn-copy'; }
+    if (btn) { btn.textContent = 'Copiar com formatação'; btn.className = 'btn-copy pcdoc-btn-copy'; }
   }
 
   // ── IMPRIMIR ──────────────────────────────────────────────
@@ -446,20 +478,25 @@ const PCDoc = (() => {
   }
 
   // ── COPIAR texto plano ────────────────────────────────────
-  function _copy() {
-    if (!PCDoc._lastHtml) return;
-    // Strip HTML tags for plain text copy
-    const tmp = document.createElement('div');
-    tmp.innerHTML = PCDoc._lastHtml;
-    const text = tmp.innerText || tmp.textContent || '';
-    navigator.clipboard.writeText(text).then(() => {
-      const btn = document.getElementById('pcdocBtnCopy');
-      if (btn) {
-        btn.textContent = 'Copiado';
-        btn.className = 'btn-copy copied';
-        setTimeout(() => { btn.textContent = 'Copiar texto'; btn.className = 'btn-copy'; }, 2500);
-      }
+  // Copia o documento pronto com formatação (negrito, parágrafos) e, como
+  // alternativa, em texto simples — para colar no Word, SPJ, e-mail etc.
+  async function _copy() {
+    const html = PCDoc._lastCopyHtml || PCDoc._lastHtml;
+    if (!html) return;
+    const ok = await PCDoc.copyRich(html);
+    document.querySelectorAll('.pcdoc-btn-copy').forEach(btn => {
+      btn.textContent = ok ? 'Copiado' : 'Não foi possível copiar';
+      btn.classList.toggle('copied', ok);
+      setTimeout(() => { btn.textContent = 'Copiar com formatação'; btn.classList.remove('copied'); }, 2500);
     });
+  }
+
+  function _outputButtons() {
+    return `
+      <div class="copy-bar" style="margin-top:.6rem">
+        <button type="button" class="btn-copy pcdoc-btn-copy" id="pcdocBtnCopy" onclick="PCDoc._copy()">Copiar com formatação</button>
+        <button type="button" class="btn-primary" onclick="PCDoc._print()">Imprimir / PDF</button>
+      </div>`;
   }
 
   // ── CEP LOOKUP (ViaCEP) ──────────────────────────────────
@@ -613,9 +650,7 @@ const PCDoc = (() => {
              style="background:var(--bg-input);border:1px solid var(--border);
                     border-radius:var(--radius);padding:.9rem;font-size:.8rem;
                     line-height:1.7"></div>
-        <div style="display:flex;gap:.5rem;margin-top:.6rem">
-          <button class="btn-primary" onclick="PCDoc._print()" style="flex:1;margin:0">Imprimir / PDF</button>
-        </div>
+        ${_outputButtons()}
       </div>`;
 
     PCDoc._renderTrocas();
@@ -665,6 +700,7 @@ const PCDoc = (() => {
     _onDeptChange,
     _onCepInput: _onCepInput,
     _copy,
+    _outputButtons,
     _print,
     _docHtml,
     _loadUnits,
@@ -677,6 +713,40 @@ const PCDoc = (() => {
 
 })();
 
+// Copia HTML com formatação (text/html) e texto simples (text/plain).
+// Usado pelos documentos e pelos modelos de texto.
+PCDoc.copyRich = async function(html) {
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:-9999px;top:0;width:700px;font-family:"Times New Roman",serif;font-size:12pt;color:#000;background:#fff';
+  holder.innerHTML = html;
+  document.body.appendChild(holder);
+  const text = holder.innerText;
+  const wrapped = '<div style="font-family:\'Times New Roman\',serif;font-size:12pt;color:#000">' + html + '</div>';
+  let ok = false;
+  try {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([wrapped], { type: 'text/html' }),
+        'text/plain': new Blob([text], { type: 'text/plain' }),
+      })]);
+      ok = true;
+    }
+  } catch (e) { ok = false; }
+  if (!ok) {
+    try {
+      holder.contentEditable = 'true';
+      const range = document.createRange();
+      range.selectNodeContents(holder);
+      const sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(range);
+      ok = document.execCommand('copy');
+      sel.removeAllRanges();
+    } catch (e) { ok = false; }
+  }
+  holder.remove();
+  return ok;
+};
+
 // Escapa texto digitado antes de inseri-lo no HTML dos documentos
 PCDoc._escTxt = function(v) {
   return String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -687,39 +757,37 @@ PCDoc._escTxt = function(v) {
 // ── 1. AUTORIZAÇÃO PARA COLETA DE SANGUE ──────────────────────
 PCSP_DOCS.autorizacaoSangue = {
   id: 'autorizacaoSangue',
-  icone: '🩸',
+  icone: 'droplet',
   titulo: 'Autorização para Coleta de Sangue',
   subtitulo: 'Resolução CONTRAN nº 432/2013',
+  aviso: 'Imprima em duas vias: uma para o examinado e outra para o procedimento.',
   campos: [
-    { id: 'nome',   label: 'Nome completo do examinado', placeholder: 'Ex: FULANO DE TAL' },
-    { id: 'rg',     label: 'RG',                         placeholder: 'Ex: 12.345.678-9' },
+    { id: 'nome', label: 'Nome completo do(a) examinado(a)', placeholder: 'Ex: FULANO DE TAL' },
+    { id: 'rg',   label: 'RG (com órgão emissor)',           placeholder: 'Ex: 12.345.678-9 SSP/SP' },
+    { id: 'cpf',  label: 'CPF',                              placeholder: 'Ex: 000.000.000-00', required: false },
   ],
   gerar(campos, u, ctx) {
-    const meses = ['janeiro','fevereiro','março','abril','maio','junho',
-                   'julho','agosto','setembro','outubro','novembro','dezembro'];
-    const hoje  = new Date();
-    const data  = `${hoje.getDate()} de ${meses[hoje.getMonth()]} de ${hoje.getFullYear()}`;
-
+    const doc = `RG ${campos.rg}` + (campos.cpf ? `, CPF ${campos.cpf}` : '');
     return `
       <p style="text-align:justify;margin-bottom:1.2rem">
-        Eu, <strong>${campos.nome}</strong>, RG <strong>${campos.rg}</strong>, AUTORIZO, nos termos da
+        Eu, <strong>${campos.nome}</strong>, portador(a) do ${doc}, <strong>AUTORIZO</strong>, nos termos da
         Resolução Contran nº 432/2013, a coleta de amostra de sangue para fins de dosagem
         alcoólica e/ou identificação de substâncias psicoativas.
       </p>
       <p style="text-align:justify;margin-bottom:2rem">
-        Declaro que fui informado(a) de que a recusa em submeter-se ao exame acarreta a
-        penalidade prevista no art. 306, § 2º do CTB; que os resultados poderão ser utilizados
-        como prova em processo administrativo e judicial; que a coleta será realizada por
-        profissional habilitado em unidade de saúde; e que a amostra coletada será enviada ao Instituto
-        Médico Legal (IML) para análise.
+        Declaro que fui informado(a) de que a alteração da capacidade psicomotora pode ser comprovada
+        por exame clínico, perícia, vídeo, prova testemunhal ou outros meios de prova em direito
+        admitidos, observado o disposto no art. 306, § 2º, do Código de Trânsito Brasileiro e na
+        Resolução Contran nº 432/2013; que os resultados poderão ser utilizados como prova em processo
+        administrativo e judicial; que a coleta será realizada por profissional habilitado em unidade
+        de saúde; e que a amostra coletada será lacrada e enviada ao Instituto Médico Legal (IML)
+        para análise.
       </p>
-      <p style="text-align:center;margin-bottom:3rem">
-        ${u.mun}, ${data}
-      </p>
+      <p style="text-align:center;margin-bottom:3rem">${u.mun}, ${ctx.dataExtenso}</p>
       <div style="text-align:center;margin-top:3rem">
         <div style="border-top:1px solid #000;width:55%;margin:0 auto .4rem"></div>
-        <div>Assinatura do examinado(a)</div>
-        <div><strong>${campos.nome} — RG ${campos.rg}</strong></div>
+        <div>${campos.nome}</div>
+        <div><strong>Assinatura do(a) examinado(a)</strong></div>
       </div>`;
   },
 };
@@ -730,6 +798,7 @@ PCSP_DOCS.autorizacaoCelular = {
   icone: '📱',
   titulo: 'Autorização para Extração de Dados de Telefone Celular',
   subtitulo: 'Manifestação livre e voluntária — art. 5º X e XII CF/88',
+  aviso: 'Imprima em duas vias: uma para o(a) declarante e outra para o procedimento.',
   campos: [
     { id: 'nome',      label: 'Nome completo do declarante',    placeholder: 'Ex: FULANO DE TAL' },
     { id: 'rg',        label: 'RG',                             placeholder: 'Ex: 12.345.678-9' },
@@ -818,6 +887,7 @@ PCSP_DOCS.autorizacaoEntrada = {
   icone: '🏠',
   titulo: 'Autorização de Entrada em Residência',
   subtitulo: 'Consentimento voluntário — art. 5º XI CF/88 + HC 598.051/STJ',
+  aviso: 'Imprima em duas vias: uma para o(a) declarante e outra para o procedimento.',
   campos: [
     { id: 'nome',       label: 'Nome completo do declarante',       placeholder: 'Ex: FULANO DE TAL' },
     { id: 'rg',         label: 'RG',                                placeholder: 'Ex: 12.345.678-9' },
@@ -1061,718 +1131,4 @@ PCDoc._gerarAlteracao = function() {
   setTimeout(function() { if (out) out.scrollIntoView({ behavior:'smooth' }); }, 100);
 };
 
-
-// ══════════════════════════════════════════════════════════════
-// FONAR — Formulário Nacional de Avaliação de Risco
-// Resolução Conjunta CNJ/CNMP nº 5/2020 / Lei nº 14.149/2021
-// ══════════════════════════════════════════════════════════════
-PCSP_DOCS.fonar = {
-  id: 'fonar',
-  icone: '🚺',
-  titulo: 'FONAR \u2014 Formul\u00e1rio Nacional de Avalia\u00e7\u00e3o de Risco',
-  subtitulo: 'Viol\u00eancia Dom\u00e9stica e Familiar contra a Mulher',
-  campos: [
-    { id: 'boletim',       label: 'N\u00famero do BO',                              placeholder: 'Ex: 000001/2026',   required: false },
-    { id: 'nomeVitima',    label: 'Nome da v\u00edtima',                             placeholder: 'Nome completo',      required: false },
-    { id: 'idadeVitima',   label: 'Idade da v\u00edtima',                            placeholder: '',                   required: false },
-    { id: 'escVitima',     label: 'Escolaridade da v\u00edtima',                     placeholder: '',                   required: false },
-    { id: 'nacVitima',     label: 'Nacionalidade da v\u00edtima',                    placeholder: '',                   required: false },
-    { id: 'nomeAgressor',  label: 'Nome do(a) agressor(a)',                           placeholder: 'Nome completo',      required: false },
-    { id: 'idadeAgressor', label: 'Idade do(a) agressor(a)',                          placeholder: '',                   required: false },
-    { id: 'escAgressor',   label: 'Escolaridade do(a) agressor(a)',                   placeholder: '',                   required: false },
-    { id: 'nacAgressor',   label: 'Nacionalidade do(a) agressor(a)',                  placeholder: '',                   required: false },
-    { id: 'vinculo',       label: 'V\u00ednculo entre v\u00edtima e agressor(a)',     placeholder: 'Ex: c\u00f4njuge',   required: false },
-  ],
-  gerar: function(campos, u) {
-    var v = campos;
-    var S = 'font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#000;';
-    var J = S + 'text-align:justify;';
-
-    function linhaFull(label, key) {
-      return '<div style="' + J + 'display:flex;align-items:baseline;gap:4px;margin-bottom:3px;width:100%">' +
-        '<span style="white-space:nowrap"><strong>' + label + ':</strong></span>' +
-        (v[key]
-          ? '<span>&nbsp;' + v[key] + '</span>'
-          : '<div style="border-bottom:1px solid #000;flex:1;margin-left:4px">&nbsp;</div>') +
-        '</div>';
-    }
-    function linhaDouble(l1, k1, l2, k2) {
-      return '<div style="display:flex;gap:1rem;margin-bottom:3px;width:100%">' +
-        '<div style="' + J + 'display:flex;align-items:baseline;gap:4px;flex:3">' +
-          '<span style="white-space:nowrap"><strong>' + l1 + ':</strong></span>' +
-          (v[k1]
-            ? '<span>&nbsp;' + v[k1] + '</span>'
-            : '<div style="border-bottom:1px solid #000;flex:1;margin-left:4px">&nbsp;</div>') +
-        '</div>' +
-        '<div style="' + J + 'display:flex;align-items:baseline;gap:4px;flex:1">' +
-          '<span style="white-space:nowrap"><strong>' + l2 + ':</strong></span>' +
-          (v[k2]
-            ? '<span>&nbsp;' + v[k2] + '</span>'
-            : '<div style="border-bottom:1px solid #000;flex:1;margin-left:4px">&nbsp;</div>') +
-        '</div>' +
-      '</div>';
-    }
-
-    // Seção com caixa de texto e bordas
-    function secao(titulo) {
-      return '<div style="border:1.5px solid #000;padding:3px 8px;margin:10px 0 4px;font-weight:bold;' + S + 'text-align:center;font-size:11pt">' +
-        titulo + '</div>';
-    }
-
-    function cb(label) {
-      return '<div style="display:flex;align-items:center;gap:4px;margin-bottom:0;' + S + '">' +
-        '<span style="display:inline-block;width:11px;height:11px;border:1.5px solid #000;flex-shrink:0"></span>' +
-        '<span>' + label + '</span>' +
-        '</div>';
-    }
-
-    function pergunta(num, texto, opcoes) {
-      return '<div style="margin-bottom:6px;page-break-inside:avoid;break-inside:avoid">' +
-        '<div style="' + J + S + 'margin-bottom:2px"><strong>' + num + '.</strong> ' + texto + '</div>' +
-        '<div style="padding-left:10px">' + opcoes + '</div>' +
-        '</div>';
-    }
-
-    var dataImpressao = new Date().toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit', year:'numeric'});
-
-    var corpo =
-      // Identificação — caixa de borda
-      secao('Identifica\u00e7\u00e3o das Partes') +
-      linhaFull('N\u00famero do BO', 'boletim') +
-      linhaDouble('Nome da v\u00edtima', 'nomeVitima', 'Idade', 'idadeVitima') +
-      linhaFull('Escolaridade', 'escVitima') +
-      linhaFull('Nacionalidade', 'nacVitima') +
-      linhaDouble('Nome do(a) agressor(a)', 'nomeAgressor', 'Idade', 'idadeAgressor') +
-      linhaFull('Escolaridade', 'escAgressor') +
-      linhaFull('Nacionalidade', 'nacAgressor') +
-      linhaFull('V\u00ednculo entre a v\u00edtima e o(a) agressor(a)', 'vinculo') +
-      '<div style="' + J + S + 'margin-bottom:8px">Data: ' + dataImpressao + '</div>' +
-
-      // BLOCO I
-      secao('Bloco I \u2014 Sobre o hist\u00f3rico de viol\u00eancia') +
-
-      pergunta(1,
-        'O(A) agressor(a) j\u00e1 amea\u00e7ou voc\u00ea ou algum familiar com a finalidade de atingi-la?',
-        cb('Sim, utilizando arma de fogo') +
-        cb('Sim, utilizando faca') +
-        cb('Sim, de outra forma') +
-        cb('N\u00e3o')) +
-
-      pergunta(2,
-        'O(A) agressor(a) j\u00e1 praticou alguma(s) destas agress\u00f5es f\u00edsicas contra voc\u00ea?',
-        cb('Queimadura') +
-        cb('Enforcamento') +
-        cb('Sufocamento') +
-        cb('Tiro') +
-        cb('Afogamento') +
-        cb('Facada') +
-        cb('Paulada') +
-        cb('Nenhuma das agress\u00f5es acima')) +
-
-      pergunta(3,
-        'O(A) agressor(a) j\u00e1 praticou alguma(s) destas outras agress\u00f5es f\u00edsicas contra voc\u00ea?',
-        cb('Socos') +
-        cb('Chutes') +
-        cb('Tapas') +
-        cb('Empur\u00f5es') +
-        cb('Pux\u00f5es de Cabelo') +
-        cb('Nenhuma das agress\u00f5es acima')) +
-
-      pergunta(4,
-        'O(A) agressor(a) j\u00e1 obrigou voc\u00ea a fazer sexo ou a praticar atos sexuais contra sua vontade?',
-        cb('Sim') +
-        cb('N\u00e3o')) +
-
-      pergunta(5,
-        'O(A) agressor(a) j\u00e1 teve algum destes comportamentos?',
-        cb('disse algo parecido com a frase: \u201cse n\u00e3o for minha, n\u00e3o ser\u00e1 de mais ningu\u00e9m\u201d') +
-        cb('perturbou, perseguiu ou vigiou voc\u00ea nos locais em que frequenta') +
-        cb('proibiu voc\u00ea de visitar familiares ou amigos') +
-        cb('proibiu voc\u00ea de trabalhar ou estudar') +
-        cb('fez telefonemas, enviou mensagens pelo celular ou e-mails de forma insistente') +
-        cb('impediu voc\u00ea de ter acesso a dinheiro, conta banc\u00e1ria ou outros bens (como documentos pessoais, carro)') +
-        cb('teve outros comportamentos de ci\u00fames excessivo e de controle sobre voc\u00ea') +
-        cb('nenhum dos comportamentos acima listados')) +
-
-      pergunta(6,
-        'Voc\u00ea j\u00e1 registrou ocorr\u00eancia policial ou formulou pedido de medida protetiva de urg\u00eancia envolvendo essa mesma pessoa?',
-        cb('Sim') +
-        cb('N\u00e3o')) +
-
-      pergunta(7,
-        'As amea\u00e7as ou agress\u00f5es f\u00edsicas do(a) agressor(a) contra voc\u00ea se tornaram mais frequentes ou mais graves nos \u00faltimos meses?',
-        cb('Sim') +
-        cb('N\u00e3o')) +
-
-      // BLOCO II
-      secao('Bloco II \u2014 Sobre o(a) agressor(a)') +
-
-      pergunta(8,
-        'O(A) agressor(a) faz uso abusivo de \u00e1lcool ou de drogas?',
-        cb('Sim, de \u00e1lcool') +
-        cb('Sim, de drogas') +
-        cb('N\u00e3o') +
-        cb('N\u00e3o sei')) +
-
-      pergunta(9,
-        'O(A) agressor(a) tem alguma doen\u00e7a mental comprovada por avalia\u00e7\u00e3o m\u00e9dica?',
-        cb('Sim e faz uso de medica\u00e7\u00e3o') +
-        cb('Sim e n\u00e3o faz uso de medica\u00e7\u00e3o') +
-        cb('N\u00e3o') +
-        cb('N\u00e3o sei')) +
-
-      pergunta(10,
-        'O(A) agressor(a) j\u00e1 descumpriu medida protetiva anteriormente?',
-        cb('Sim') +
-        cb('N\u00e3o')) +
-
-      pergunta(11,
-        'O(A) agressor(a) j\u00e1 tentou suic\u00eddio ou falou em suicidar-se?',
-        cb('Sim') +
-        cb('N\u00e3o')) +
-
-      pergunta(12,
-        'O(A) agressor(a) est\u00e1 desempregado ou tem dificuldades financeiras?',
-        cb('Sim') +
-        cb('N\u00e3o') +
-        cb('N\u00e3o sei')) +
-
-      pergunta(13,
-        'O(A) agressor(a) tem acesso a armas de fogo?',
-        cb('Sim') +
-        cb('N\u00e3o') +
-        cb('N\u00e3o sei')) +
-
-      pergunta(14,
-        'O(A) agressor(a) j\u00e1 amea\u00e7ou ou agrediu seus filhos, outros familiares, amigos, colegas de trabalho, pessoas desconhecidas ou animais de estima\u00e7\u00e3o?',
-        cb('Sim. Especifique:') +
-        '<div style="padding-left:20px">' +
-          cb('filhos') + cb('outros familiares') + cb('outras pessoas') + cb('animais') +
-        '</div>' +
-        cb('N\u00e3o') +
-        cb('N\u00e3o sei')) +
-
-      // BLOCO III
-      secao('Bloco III \u2014 Sobre voc\u00ea') +
-
-      pergunta(15,
-        'Voc\u00ea se separou recentemente do(a) agressor(a) ou tentou se separar?',
-        cb('Sim') +
-        cb('N\u00e3o')) +
-
-      pergunta(16,
-        'Voc\u00ea tem filhos?',
-        cb('Sim, com o agressor. Quantos? ______') +
-        cb('Sim, de outro relacionamento. Quantos? ______') +
-        cb('N\u00e3o')) +
-
-      pergunta(17,
-        'Se sim, assinale a faixa et\u00e1ria de seus filhos. Se tiver mais de um filho, pode assinalar mais de uma op\u00e7\u00e3o:',
-        cb('0 a 11 anos') +
-        cb('12 a 17 anos') +
-        cb('A partir de 18 anos')) +
-
-      pergunta(18,
-        'Algum de seus filhos \u00e9 pessoa portadora de defici\u00eancia?',
-        cb('Sim, Quantos? ______') +
-        cb('N\u00e3o')) +
-
-      pergunta(19,
-        'Voc\u00ea est\u00e1 vivendo algum conflito com o(a) agressor(a) em rela\u00e7\u00e3o \u00e0 guarda do(s) filho(s), visitas ou pagamento de pens\u00e3o?',
-        cb('Sim') +
-        cb('N\u00e3o') +
-        cb('N\u00e3o tenho filhos com o(a) agressor(a)')) +
-
-      pergunta(20,
-        'Seu(s) filho(s) j\u00e1 presenciaram ato(s) de viol\u00eancia do(a) agressor(a) contra voc\u00ea?',
-        cb('Sim') +
-        cb('N\u00e3o')) +
-
-      pergunta(21,
-        'Voc\u00ea sofreu algum tipo de viol\u00eancia durante a gravidez ou nos tr\u00eas meses posteriores ao parto?',
-        cb('Sim') +
-        cb('N\u00e3o')) +
-
-      pergunta(22,
-        'Se voc\u00ea est\u00e1 em um novo relacionamento, percebeu que as amea\u00e7as ou as agress\u00f5es f\u00edsicas aumentaram em raz\u00e3o disso?',
-        cb('Sim') +
-        cb('N\u00e3o')) +
-
-      pergunta(23,
-        'Voc\u00ea possui alguma defici\u00eancia ou \u00e9 portadora de doen\u00e7as degenerativas que acarretam condi\u00e7\u00e3o limitante ou de vulnerabilidade f\u00edsica ou mental?',
-        cb('Sim. Qual(is)? _________________________________________') +
-        cb('N\u00e3o')) +
-
-      pergunta(24,
-        'Com qual cor/ra\u00e7a voc\u00ea se identifica:',
-        cb('branca') +
-        cb('preta') +
-        cb('parda') +
-        cb('amarela/oriental') +
-        cb('ind\u00edgena')) +
-
-      // BLOCO IV
-      secao('Bloco IV \u2014 Outras Informa\u00e7\u00f5es Importantes') +
-
-      pergunta(25,
-        'Voc\u00ea considera que mora em bairro, comunidade, \u00e1rea rural ou local de risco de viol\u00eancia?',
-        cb('Sim') +
-        cb('N\u00e3o') +
-        cb('N\u00e3o sei')) +
-
-      pergunta(26,
-        'Voc\u00ea se considera dependente financeiramente do(a) agressor(a)?',
-        cb('Sim') +
-        cb('N\u00e3o')) +
-
-      pergunta(27,
-        'Voc\u00ea quer e aceita abrigamento tempor\u00e1rio?',
-        cb('Sim') +
-        cb('N\u00e3o')) +
-
-      // Declaração
-      '<div style="margin-top:10px;' + J + S + '">' +
-        'Declaro, para os fins de direito, que as informa\u00e7\u00f5es supra s\u00e3o ver\u00eddicas e foram prestadas por mim.' +
-      '</div>' +
-      '<div style="' + S + 'display:flex;align-items:baseline;gap:4px;margin:10px 0 16px">' +
-        '<span style="white-space:nowrap">Assinatura da v\u00edtima:</span>' +
-        '<div style="border-bottom:1px solid #000;flex:1;margin-left:4px">&nbsp;</div>' +
-      '</div>' +
-
-      // Profissional
-      secao('Para Preenchimento pelo Profissional') +
-      cb('V\u00edtima respondeu a este formul\u00e1rio sem ajuda profissional') +
-      cb('V\u00edtima respondeu a este formul\u00e1rio com aux\u00edlio profissional') +
-      cb('V\u00edtima n\u00e3o teve condi\u00e7\u00f5es de responder a este formul\u00e1rio') +
-      cb('V\u00edtima recusou-se a preencher o formul\u00e1rio') +
-      cb('Terceiro comunicante respondeu a este formul\u00e1rio') +
-
-      // Parte II
-      '<div style="page-break-inside:avoid;break-inside:avoid;margin-top:16px">' +
-      '<div style="border:1.5px solid #000;padding:3px 8px;margin:0 0 6px;font-weight:bold;font-family:Arial,Helvetica,sans-serif;font-size:11pt;text-align:center">PARTE II &mdash; PREENCHIMENTO EXCLUSIVO POR PROFISSIONAL CAPACITADO</div>' +
-      '</div>' +
-      '<div style="page-break-inside:avoid;break-inside:avoid;margin-bottom:10px">' +
-      '<div style="font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#000;text-align:justify;margin-bottom:5px"><strong>1.</strong> Durante o atendimento, a vítima demonstra percepção de risco sobre sua situação? A percepção é de existência ou inexistência do risco? (por exemplo, ela diz que o agressor pode matá-la, ou ela justifica o comportamento do agressor ou naturaliza o comportamento violento?). Anote a percepção e explique.</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:2px">&nbsp;</div>' +
-      '</div>' +
-      '<div style="page-break-inside:avoid;break-inside:avoid;margin-bottom:10px">' +
-      '<div style="font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#000;text-align:justify;margin-bottom:5px"><strong>2.</strong> Existem outras informações relevantes com relação ao contexto ou situação da vítima e que possam indicar risco de novas agressões? (Por exemplo, a vítima tem novo(a) companheiro(a) ou tomou decisões que anunciam um rompimento definitivo com o agressor (pretende mudar de casa, bairro, cidade). Anote e explique.</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:2px">&nbsp;</div>' +
-      '</div>' +
-      '<div style="page-break-inside:avoid;break-inside:avoid;margin-bottom:10px">' +
-      '<div style="font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#000;text-align:justify;margin-bottom:5px"><strong>3.</strong> Como a vítima se apresenta física e emocionalmente? (Tem sinais de esgotamento emocional, está tomando medicação controlada, necessita de acompanhamento psicológico e/ou psiquiátrico?) Descreva.</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:2px">&nbsp;</div>' +
-      '</div>' +
-      '<div style="page-break-inside:avoid;break-inside:avoid;margin-bottom:10px">' +
-      '<div style="font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#000;text-align:justify;margin-bottom:5px"><strong>4.</strong> Existe o risco de a vítima tentar suicídio ou existem informações de que tenha tentado se matar?</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:2px">&nbsp;</div>' +
-      '</div>' +
-      '<div style="page-break-inside:avoid;break-inside:avoid;margin-bottom:10px">' +
-      '<div style="font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#000;text-align:justify;margin-bottom:5px"><strong>5.</strong> A vítima ainda reside com o(a) agressor(a) ou ele tem acesso fácil à sua residência? Explique a situação.</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:2px">&nbsp;</div>' +
-      '</div>' +
-      '<div style="page-break-inside:avoid;break-inside:avoid;margin-bottom:10px">' +
-      '<div style="font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#000;text-align:justify;margin-bottom:5px"><strong>6.</strong> Descreva, de forma sucinta, outras circunstâncias que chamaram sua atenção e que poderão representar risco de novas agressões, a serem observadas no fluxo de atendimento.</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:2px">&nbsp;</div>' +
-      '</div>' +
-      '<div style="page-break-inside:avoid;break-inside:avoid;margin-bottom:10px">' +
-      '<div style="font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#000;text-align:justify;margin-bottom:5px"><strong>7.</strong> Quais são os encaminhamentos sugeridos para a vítima?</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:2px">&nbsp;</div>' +
-      '</div>' +
-      '<div style="page-break-inside:avoid;break-inside:avoid;margin-bottom:10px">' +
-      '<div style="font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#000;text-align:justify;margin-bottom:5px"><strong>8.</strong> A vítima concordou com os encaminhamentos? Sim <span style=\'display:inline-block;width:11px;height:11px;border:1.5px solid #000;vertical-align:middle;margin:0 8px 0 4px\'></span> Não <span style=\'display:inline-block;width:11px;height:11px;border:1.5px solid #000;vertical-align:middle;margin:0 4px\'></span> Por quê?</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:5px">&nbsp;</div>' +
-      '<div style="border-bottom:1px solid #000;width:100%;margin-bottom:2px">&nbsp;</div>' +
-      '</div>' +
-      // Rodapé institucional
-      '<div style="page-break-inside:avoid;break-inside:avoid;margin-top:8px">' +
-        '<div style="margin-top:12px;border:1px solid #000;padding:7px 10px;' + J + S + 'font-size:10pt">' +
-          'O Formul\u00e1rio Nacional de Avalia\u00e7\u00e3o de Risco foi institu\u00eddo pela Resolu\u00e7\u00e3o Conjunta CNJ/CNMP n\u00ba 5/2020 e \u00e9 um instrumento destinado a identificar fatores de risco de a mulher vir a sofrer qualquer forma de viol\u00eancia no \u00e2mbito das rela\u00e7\u00f5es dom\u00e9sticas e familiares.' +
-        '</div>' +
-      '</div>';
-
-    return corpo;
-  },
-};
-// ── FONAR MODAL LOGIC ─────────────────────────────────────────
-PCDoc._fonarModo = null;
-PCDoc._fonarStep = 1;
-
-PCDoc._fonarSetFooter = function(show) {
-  var footer = document.querySelector('#pcdocModal .modal-footer');
-  if (!footer) return;
-  var btn = footer.querySelector('button.btn-primary');
-  if (btn) btn.style.display = show ? '' : 'none';
-};
-
-PCDoc._fonarRenderStep1 = function() {
-  PCDoc._fonarSetFooter(false);
-  var el = document.getElementById('pcdocModalBody');
-  if (!el) return;
-  var sub = document.getElementById('pcdocModalSub');
-  if (sub) sub.textContent = 'Como deseja prosseguir?';
-
-  var opt = function(modo, iconHtml, title, desc) {
-    return '<div id="fonar_opt_' + modo + '" style="display:flex;align-items:flex-start;gap:.75rem;' +
-      'padding:.9rem 1rem;background:var(--bg-surface);border:2px solid var(--border);' +
-      'border-radius:var(--radius);cursor:pointer;transition:border-color .15s,background .15s" ' +
-      'onclick="PCDoc._fonarSelecionaModo(\'' + modo + '\')">' +
-      '<div style="width:38px;height:38px;border-radius:8px;background:var(--accent-dim);display:flex;' +
-        'align-items:center;justify-content:center;flex-shrink:0;color:var(--text-accent)">' + iconHtml + '</div>' +
-      '<div style="flex:1"><div style="font-weight:700;font-family:var(--font-display);font-size:.87rem;' +
-        'margin-bottom:.2rem;color:var(--text-primary)">' + title + '</div>' +
-        '<div style="font-size:.76rem;color:var(--text-secondary);line-height:1.45">' + desc + '</div>' +
-      '</div></div>';
-  };
-
-  el.innerHTML =
-    '<div style="display:flex;flex-direction:column;gap:.75rem;margin-top:.25rem">' +
-    opt('vitima',(typeof icon==='function'?icon('printer'):''),'Imprimir para a vítima preencher',
-      'Gera o formulário em branco com caixas e linhas para preenchimento manuscrito') +
-    opt('profissional',(typeof icon==='function'?icon('clipboard-pen'):''),'Preenchimento pelo profissional',
-      'Registra as respostas no sistema e gera o formulário com as alternativas marcadas') +
-    '</div>' +
-    '<div style="margin-top:1rem;text-align:right">' +
-    '<button class="btn-primary" style="width:auto;margin:0" onclick="PCDoc._fonarAvancarStep1()">Avançar →</button>' +
-    '</div>';
-};
-
-PCDoc._fonarSelecionaModo = function(modo) {
-  PCDoc._fonarModo = modo;
-  ['vitima','profissional'].forEach(function(m) {
-    var el = document.getElementById('fonar_opt_' + m);
-    if (!el) return;
-    el.style.borderColor = m === modo ? 'var(--accent)' : 'var(--border)';
-    el.style.background  = m === modo ? 'var(--accent-glow)' : 'var(--bg-surface)';
-  });
-};
-
-PCDoc._fonarAvancarStep1 = function() {
-  if (!PCDoc._fonarModo) {
-    if (typeof showToast === 'function') showToast('Selecione uma opção para continuar.');
-    return;
-  }
-  PCDoc._fonarStep = 2;
-  PCDoc._fonarRenderStep2();
-};
-
-PCDoc._fonarRenderStep2 = function() {
-  PCDoc._fonarSetFooter(false);
-  var doc = PCSP_DOCS.fonar;
-  var el  = document.getElementById('pcdocModalBody');
-  if (!el) return;
-  var sub = document.getElementById('pcdocModalSub');
-
-  var deptOpts = PCDoc.getDeptList().map(function(d) {
-    return '<option value="' + d.raw + '">' + d.label + '</option>';
-  }).join('');
-
-  var camposHtml = (doc.campos || []).map(function(f) {
-    return '<div class="modal-form-group" style="margin-bottom:.5rem"><label>' + f.label + '</label>' +
-      '<input type="text" id="pcdoc_' + f.id + '" placeholder="' + (f.placeholder||'') + '" autocomplete="off" /></div>';
-  }).join('');
-
-  var unitBlock =
-    '<div class="modal-form-group"><label>Departamento</label>' +
-    '<select id="pcdocDept" onchange="PCDoc._onDeptChange()">' +
-    '<option value="">Selecione o departamento...</option>' + deptOpts + '</select></div>' +
-    '<div class="modal-form-group"><label>Unidade policial</label>' +
-    '<select id="pcdocUnit" disabled><option value="">Selecione o departamento primeiro</option></select></div>';
-
-  var outputBlock =
-    '<div id="fonarOutput" class="hidden">' +
-      '<div class="email-output-label" style="margin-top:.75rem">Documento gerado:</div>' +
-      '<div id="fonarPreview" style="background:var(--bg-input);border:1px solid var(--border);' +
-        'border-radius:var(--radius);padding:.9rem;font-size:.8rem;line-height:1.7"></div>' +
-      '<div style="display:flex;gap:.5rem;margin-top:.6rem">' +
-        '<button class="btn-primary" onclick="PCDoc._print()" style="flex:1;margin:0">Imprimir / PDF</button>' +
-      '</div></div>';
-
-  var btnRow =
-    '<div style="margin-top:1rem;display:flex;gap:.5rem;justify-content:flex-end">' +
-    '<button class="btn-secondary" style="width:auto;margin:0" onclick="PCDoc._fonarVoltarStep1()">&#8592; Voltar</button>' +
-    '<button class="btn-primary" style="width:auto;margin:0" onclick="PCDoc._gerarFonarFinal()">Gerar documento</button>' +
-    '</div>';
-
-  if (PCDoc._fonarModo === 'vitima') {
-    if (sub) sub.textContent = 'Identificação das partes';
-    el.innerHTML = unitBlock + camposHtml + outputBlock + btnRow;
-    return;
-  }
-
-  if (sub) sub.textContent = 'Preencha os dados e as respostas';
-  var S = 'font-family:var(--font-body);font-size:.84rem;';
-
-  function pCb(num, qid, texto, opcoes) {
-    return '<div style="margin-bottom:.9rem;padding-bottom:.6rem;border-bottom:1px solid var(--border)">' +
-      '<div style="font-weight:600;' + S + 'margin-bottom:.35rem">' + num + '. ' + texto + '</div>' +
-      '<div style="padding-left:.5rem">' + opcoes.map(function(op, i) {
-        return '<label style="display:flex;align-items:center;gap:.4rem;cursor:pointer;margin-bottom:2px;' + S + '">' +
-          '<input type="checkbox" id="fcb_' + qid + '_' + i + '" value="' + op + '" style="width:13px;height:13px;accent-color:var(--accent)" />' +
-          '<span>' + op + '</span></label>';
-      }).join('') + '</div></div>';
-  }
-
-  function pTxt(num, qid, texto) {
-    return '<div style="margin-bottom:.9rem;padding-bottom:.6rem;border-bottom:1px solid var(--border)">' +
-      '<div style="font-weight:600;' + S + 'margin-bottom:.35rem">' + num + '. ' + texto + '</div>' +
-      '<textarea id="ftxt_' + qid + '" rows="2" style="width:100%;padding:.4rem .5rem;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius);color:var(--text-primary);font-size:.82rem;resize:vertical"></textarea></div>';
-  }
-
-  function bl(txt) {
-    return '<div style="font-weight:700;font-family:var(--font-display);font-size:.75rem;text-transform:uppercase;' +
-      'letter-spacing:.07em;color:var(--text-muted);margin:.8rem 0 .5rem;padding-top:.5rem;' +
-      'border-top:2px solid var(--accent-dim)">' + txt + '</div>';
-  }
-
-  el.innerHTML =
-    '<div>' +
-    bl('Unidade policial') + unitBlock +
-    bl('Identificação das Partes') + camposHtml +
-    bl('Bloco I — Histórico de violência') +
-    pCb(1,'q1','O(A) agressor(a) já ameaçou você ou algum familiar?',['Sim, utilizando arma de fogo','Sim, utilizando faca','Sim, de outra forma','Não']) +
-    pCb(2,'q2','Agressões físicas graves:',['Queimadura','Enforcamento','Sufocamento','Tiro','Afogamento','Facada','Paulada','Nenhuma das agressões acima']) +
-    pCb(3,'q3','Outras agressões físicas:',['Socos','Chutes','Tapas','Empurões','Puxões de Cabelo','Nenhuma das agressões acima']) +
-    pCb(4,'q4','Já obrigou a fazer sexo ou atos sexuais contra a vontade?',['Sim','Não']) +
-    pCb(5,'q5','Comportamentos do(a) agressor(a):',
-      ['“Se não for minha, não será de mais ninguém”','Perturbou, perseguiu ou vigiou você',
-       'Proibiu de visitar familiares ou amigos','Proibiu de trabalhar ou estudar',
-       'Telefonemas ou mensagens insistentes','Impediu acesso a dinheiro ou bens',
-       'Ciúmes excessivo e controle','Nenhum dos comportamentos acima']) +
-    pCb(6,'q6','Já registrou ocorrência ou pedido de medida protetiva?',['Sim','Não']) +
-    pCb(7,'q7','As ameaças ou agressões se tornaram mais frequentes ou graves?',['Sim','Não']) +
-    bl('Bloco II — Sobre o(a) agressor(a)') +
-    pCb(8,'q8','Uso abusivo de álcool ou drogas?',['Sim, de álcool','Sim, de drogas','Não','Não sei']) +
-    pCb(9,'q9','Doença mental comprovada?',['Sim e faz uso de medicação','Sim e não faz uso de medicação','Não','Não sei']) +
-    pCb(10,'q10','Já descumpriu medida protetiva?',['Sim','Não']) +
-    pCb(11,'q11','Já tentou suicídio ou falou em se matar?',['Sim','Não']) +
-    pCb(12,'q12','Desempregado ou com dificuldades financeiras?',['Sim','Não','Não sei']) +
-    pCb(13,'q13','Tem acesso a armas de fogo?',['Sim','Não','Não sei']) +
-    pCb(14,'q14','Já ameacou ou agrediu filhos, familiares, outras pessoas ou animais?',
-      ['Sim — filhos','Sim — outros familiares','Sim — outras pessoas','Sim — animais','Não','Não sei']) +
-    bl('Bloco III — Sobre você') +
-    pCb(15,'q15','Se separou recentemente ou tentou se separar?',['Sim','Não']) +
-    pCb(16,'q16','Tem filhos?',['Sim, com o agressor','Sim, de outro relacionamento','Não']) +
-    pCb(17,'q17','Faixa etária dos filhos:',['0 a 11 anos','12 a 17 anos','A partir de 18 anos']) +
-    pCb(18,'q18','Algum filho é pessoa com deficiência?',['Sim','Não']) +
-    pCb(19,'q19','Conflito sobre guarda, visitas ou pensão?',['Sim','Não','Não tenho filhos com o(a) agressor(a)']) +
-    pCb(20,'q20','Filhos presenciaram atos de violência?',['Sim','Não']) +
-    pCb(21,'q21','Sofreu violência durante a gravidez ou 3 meses após o parto?',['Sim','Não']) +
-    pCb(22,'q22','Novo relacionamento aumentou ameaças ou agressões?',['Sim','Não']) +
-    pCb(23,'q23','Possui deficiência ou doença degenerativa limitante?',['Sim','Não']) +
-    pCb(24,'q24','Cor/raça:',['Branca','Preta','Parda','Amarela/Oriental','Indígena']) +
-    bl('Bloco IV — Outras informações') +
-    pCb(25,'q25','Mora em área de risco?',['Sim','Não','Não sei']) +
-    pCb(26,'q26','Dependente financeiramente do(a) agressor(a)?',['Sim','Não']) +
-    pCb(27,'q27','Aceita abrigamento temporário?',['Sim','Não']) +
-    bl('Preenchimento pelo profissional') +
-    pCb('P','qp0','Como o formulário foi respondido?',
-      ['Vítima respondeu sem ajuda profissional','Vítima respondeu com auxílio profissional',
-       'Vítima não teve condições de responder','Vítima recusou-se a preencher','Terceiro comunicante respondeu']) +
-    bl('Parte II — Avaliação do profissional') +
-    pTxt(1,'p1','A vítima demonstra percepção de risco? Qual? Anote e explique.') +
-    pTxt(2,'p2','Outras informações que indicam risco de novas agressões? Anote e explique.') +
-    pTxt(3,'p3','Como a vítima se apresenta física e emocionalmente? Descreva.') +
-    pTxt(4,'p4','Existe risco de a vítima tentar suicídio?') +
-    pTxt(5,'p5','A vítima ainda reside com o(a) agressor(a) ou ele tem acesso fácil à sua residência? Explique.') +
-    pTxt(6,'p6','Outras circunstâncias relevantes que chamaram sua atenção:') +
-    pTxt(7,'p7','Quais são os encaminhamentos sugeridos?') +
-    '<div style="margin-bottom:.9rem"><div style="font-weight:600;' + S + 'margin-bottom:.35rem">8. A vítima concordou com os encaminhamentos?</div>' +
-    '<div style="display:flex;gap:1.5rem;margin-bottom:.4rem">' +
-      '<label style="display:flex;align-items:center;gap:.4rem;cursor:pointer"><input type="radio" name="frad_concordou" value="Sim" style="accent-color:var(--accent)" /> Sim</label>' +
-      '<label style="display:flex;align-items:center;gap:.4rem;cursor:pointer"><input type="radio" name="frad_concordou" value="Não" style="accent-color:var(--accent)" /> Não</label>' +
-    '</div>' +
-    '<textarea id="ftxt_p8" rows="2" placeholder="Por quê?" style="width:100%;padding:.4rem .5rem;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius);color:var(--text-primary);font-size:.82rem;resize:vertical"></textarea></div>' +
-    '</div>' + outputBlock + btnRow;
-};
-
-PCDoc._fonarVoltarStep1 = function() {
-  PCDoc._fonarStep = 1;
-  PCDoc._fonarRenderStep1();
-};
-
-PCDoc._gerarFonarFinal = function() {
-  var unitSel = document.getElementById('pcdocUnit');
-  var unitIdx = unitSel ? unitSel.value : '';
-  if (!unitIdx) { if (typeof showToast === 'function') showToast('Selecione a unidade policial.'); return; }
-  var u = (PCDoc._unitListRef || [])[parseInt(unitIdx, 10)];
-  if (!u) { if (typeof showToast === 'function') showToast('Unidade não encontrada. Selecione novamente.'); return; }
-
-  var campos = {};
-  (PCSP_DOCS.fonar.campos || []).forEach(function(f) {
-    var el = document.getElementById('pcdoc_' + f.id);
-    campos[f.id] = el ? PCDoc._escTxt(el.value.trim()) : '';
-  });
-
-  var corpo = PCDoc._fonarModo === 'vitima'
-    ? PCSP_DOCS.fonar.gerar(campos)
-    : PCDoc._gerarFonarProfissional(campos, PCDoc._fonarColetarRespostas());
-
-  var html = PCDoc._docHtml(u,
-    'FORMULÁRIO NACIONAL DE AVALIAÇÃO DE RISCO\nVIOLÊNCIA DOMÉSTICA E FAMILIAR CONTRA A MULHER', corpo);
-  PCDoc._lastHtml = html;
-  PCDoc._lastDoc  = PCSP_DOCS.fonar;
-
-  var prev = document.getElementById('fonarPreview');
-  var out  = document.getElementById('fonarOutput');
-  if (prev) prev.innerHTML = html;
-  if (out)  out.classList.remove('hidden');
-  setTimeout(function() { if (out) out.scrollIntoView({ behavior:'smooth' }); }, 100);
-};
-
-PCDoc._fonarColetarRespostas = function() {
-  var r = {};
-  ['q1','q2','q3','q4','q5','q6','q7','q8','q9','q10','q11','q12','q13','q14',
-   'q15','q16','q17','q18','q19','q20','q21','q22','q23','q24','q25','q26','q27','qp0'].forEach(function(qid) {
-    var checked = [];
-    document.querySelectorAll('[id^="fcb_' + qid + '_"]:checked').forEach(function(el) { checked.push(el.value); });
-    r[qid] = checked;
-  });
-  ['p1','p2','p3','p4','p5','p6','p7','p8'].forEach(function(pid) {
-    var el = document.getElementById('ftxt_' + pid);
-    r[pid] = el ? PCDoc._escTxt(el.value.trim()) : '';
-  });
-  var rad = document.querySelector('input[name="frad_concordou"]:checked');
-  r['concordou'] = rad ? rad.value : '';
-  return r;
-};
-
-PCDoc._gerarFonarProfissional = function(campos, r) {
-  var S  = 'font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#000;';
-  var J  = S + 'text-align:justify;';
-  var v  = campos;
-
-  function linhaFull(label, key) {
-    return '<div style="' + J + 'display:flex;align-items:baseline;gap:4px;margin-bottom:3px;width:100%">' +
-      '<span style="white-space:nowrap"><strong>' + label + ':</strong></span>' +
-      (v[key] ? '<span>&nbsp;' + v[key] + '</span>' :
-        '<div style="border-bottom:1px solid #000;flex:1;margin-left:4px">&nbsp;</div>') + '</div>';
-  }
-  function linhaDouble(l1, k1, l2, k2) {
-    return '<div style="display:flex;gap:1rem;margin-bottom:3px;width:100%">' +
-      '<div style="' + J + 'display:flex;align-items:baseline;gap:4px;flex:3"><span style="white-space:nowrap"><strong>' + l1 + ':</strong></span>' +
-        (v[k1] ? '<span>&nbsp;' + v[k1] + '</span>' : '<div style="border-bottom:1px solid #000;flex:1;margin-left:4px">&nbsp;</div>') + '</div>' +
-      '<div style="' + J + 'display:flex;align-items:baseline;gap:4px;flex:1"><span style="white-space:nowrap"><strong>' + l2 + ':</strong></span>' +
-        (v[k2] ? '<span>&nbsp;' + v[k2] + '</span>' : '<div style="border-bottom:1px solid #000;flex:1;margin-left:4px">&nbsp;</div>') + '</div>' +
-    '</div>';
-  }
-  function secao(titulo) {
-    return '<div style="border:1.5px solid #000;padding:3px 8px;margin:10px 0 4px;font-weight:bold;' + S + 'text-align:center">' + titulo + '</div>';
-  }
-  function cb(label, marcado) {
-    return '<div style="display:flex;align-items:center;gap:5px;margin-bottom:0;' + S + '">' +
-      '<span style="display:inline-block;width:11px;height:11px;border:1.5px solid #000;flex-shrink:0;text-align:center;line-height:11px;font-size:9px;font-weight:bold">' + (marcado ? 'X' : '') + '</span>' +
-      '<span>' + label + '</span></div>';
-  }
-  function pergCb(num, qid, texto, opcoes) {
-    var resps = r[qid] || [];
-    return '<div style="margin-bottom:6px;page-break-inside:avoid;break-inside:avoid">' +
-      '<div style="' + J + S + 'margin-bottom:2px"><strong>' + num + '.</strong> ' + texto + '</div>' +
-      '<div style="padding-left:10px">' + opcoes.map(function(op) { return cb(op, resps.indexOf(op) >= 0); }).join('') + '</div></div>';
-  }
-  function pergTexto(num, texto, resp) {
-    return '<div style="margin-bottom:8px;page-break-inside:avoid;break-inside:avoid">' +
-      '<div style="' + J + S + 'margin-bottom:4px"><strong>' + num + '.</strong> ' + texto + '</div>' +
-      (resp ? '<div style="' + S + 'font-style:italic;padding:4px 8px;background:#f5f5f5;border-left:3px solid #555">' + resp + '</div>'
-            : '<div style="' + S + 'color:#999;font-style:italic">Não informado.</div>') + '</div>';
-  }
-
-  var data = new Date().toLocaleDateString('pt-BR', {day:'2-digit',month:'2-digit',year:'numeric'});
-  var qp0opts = ['Vítima respondeu sem ajuda profissional','Vítima respondeu com auxílio profissional',
-    'Vítima não teve condições de responder','Vítima recusou-se a preencher','Terceiro comunicante respondeu'];
-
-  return (
-    secao('Identificação das Partes') +
-    linhaFull('Número do BO','boletim') +
-    linhaDouble('Nome da vítima','nomeVitima','Idade','idadeVitima') +
-    linhaFull('Escolaridade','escVitima') + linhaFull('Nacionalidade','nacVitima') +
-    linhaDouble('Nome do(a) agressor(a)','nomeAgressor','Idade','idadeAgressor') +
-    linhaFull('Escolaridade','escAgressor') + linhaFull('Nacionalidade','nacAgressor') +
-    linhaFull('Vínculo entre a vítima e o(a) agressor(a)','vinculo') +
-    '<div style="' + J + S + 'margin-bottom:8px">Data: ' + data + '</div>' +
-
-    secao('Bloco I — Sobre o histórico de violência') +
-    pergCb(1,'q1','O(A) agressor(a) já ameaçou você ou algum familiar com a finalidade de atingi-la?',
-      ['Sim, utilizando arma de fogo','Sim, utilizando faca','Sim, de outra forma','Não']) +
-    pergCb(2,'q2','O(A) agressor(a) já praticou alguma(s) destas agressões físicas contra você?',
-      ['Queimadura','Enforcamento','Sufocamento','Tiro','Afogamento','Facada','Paulada','Nenhuma das agressões acima']) +
-    pergCb(3,'q3','O(A) agressor(a) já praticou alguma(s) destas outras agressões físicas contra você?',
-      ['Socos','Chutes','Tapas','Empurões','Puxões de Cabelo','Nenhuma das agressões acima']) +
-    pergCb(4,'q4','O(A) agressor(a) já obrigou você a fazer sexo ou a praticar atos sexuais contra sua vontade?',['Sim','Não']) +
-    pergCb(5,'q5','O(A) agressor(a) já teve algum destes comportamentos?',
-      ['“Se não for minha, não será de mais ninguém”','Perturbou, perseguiu ou vigiou você',
-       'Proibiu de visitar familiares ou amigos','Proibiu de trabalhar ou estudar',
-       'Telefonemas ou mensagens insistentes','Impediu acesso a dinheiro ou bens',
-       'Ciúmes excessivo e controle','Nenhum dos comportamentos acima']) +
-    pergCb(6,'q6','Você já registrou ocorrência policial ou formulou pedido de medida protetiva?',['Sim','Não']) +
-    pergCb(7,'q7','As ameaças ou agressões se tornaram mais frequentes ou graves?',['Sim','Não']) +
-
-    secao('Bloco II — Sobre o(a) agressor(a)') +
-    pergCb(8,'q8','O(A) agressor(a) faz uso abusivo de álcool ou de drogas?',['Sim, de álcool','Sim, de drogas','Não','Não sei']) +
-    pergCb(9,'q9','O(A) agressor(a) tem alguma doença mental comprovada por avaliação médica?',['Sim e faz uso de medicação','Sim e não faz uso de medicação','Não','Não sei']) +
-    pergCb(10,'q10','O(A) agressor(a) já descumpriu medida protetiva anteriormente?',['Sim','Não']) +
-    pergCb(11,'q11','O(A) agressor(a) já tentou suicídio ou falou em suicidar-se?',['Sim','Não']) +
-    pergCb(12,'q12','O(A) agressor(a) está desempregado ou tem dificuldades financeiras?',['Sim','Não','Não sei']) +
-    pergCb(13,'q13','O(A) agressor(a) tem acesso a armas de fogo?',['Sim','Não','Não sei']) +
-    pergCb(14,'q14','O(A) agressor(a) já ameaçou ou agrediu filhos, familiares, amigos, colegas, desconhecidos ou animais?',
-      ['Sim — filhos','Sim — outros familiares','Sim — outras pessoas','Sim — animais','Não','Não sei']) +
-
-    secao('Bloco III — Sobre você') +
-    pergCb(15,'q15','Você se separou recentemente do(a) agressor(a) ou tentou se separar?',['Sim','Não']) +
-    pergCb(16,'q16','Você tem filhos?',['Sim, com o agressor','Sim, de outro relacionamento','Não']) +
-    pergCb(17,'q17','Faixa etária dos filhos:',['0 a 11 anos','12 a 17 anos','A partir de 18 anos']) +
-    pergCb(18,'q18','Algum filho é pessoa portadora de deficiência?',['Sim','Não']) +
-    pergCb(19,'q19','Conflito sobre guarda, visitas ou pensão?',['Sim','Não','Não tenho filhos com o(a) agressor(a)']) +
-    pergCb(20,'q20','Filhos já presenciaram atos de violência contra você?',['Sim','Não']) +
-    pergCb(21,'q21','Sofreu violência durante a gravidez ou nos 3 meses posteriores ao parto?',['Sim','Não']) +
-    pergCb(22,'q22','Novo relacionamento aumentou ameaças ou agressões?',['Sim','Não']) +
-    pergCb(23,'q23','Possui deficiência ou doença degenerativa limitante?',['Sim','Não']) +
-    pergCb(24,'q24','Cor/raça:',['Branca','Preta','Parda','Amarela/Oriental','Indígena']) +
-
-    secao('Bloco IV — Outras Informações Importantes') +
-    pergCb(25,'q25','Mora em bairro, comunidade, área rural ou local de risco de violência?',['Sim','Não','Não sei']) +
-    pergCb(26,'q26','Dependente financeiramente do(a) agressor(a)?',['Sim','Não']) +
-    pergCb(27,'q27','Aceita abrigamento temporário?',['Sim','Não']) +
-
-    '<div style="margin-top:10px;' + J + S + '">Declaro, para os fins de direito, que as informações supra são verídicas e foram prestadas por mim.</div>' +
-    '<div style="' + S + 'display:flex;align-items:baseline;gap:4px;margin:8px 0 10px"><span style="white-space:nowrap">Assinatura da vítima:</span><div style="border-bottom:1px solid #000;flex:1;margin-left:4px">&nbsp;</div></div>' +
-
-    secao('Para Preenchimento pelo Profissional') +
-    qp0opts.map(function(op) { return cb(op, (r['qp0']||[]).indexOf(op) >= 0); }).join('') +
-
-    secao('PARTE II — PREENCHIMENTO EXCLUSIVO POR PROFISSIONAL CAPACITADO') +
-    pergTexto(1,'Durante o atendimento, a vítima demonstra percepção de risco sobre sua situação? A percepção é de existência ou inexistência do risco? Anote a percepção e explique.', r['p1']) +
-    pergTexto(2,'Existem outras informações relevantes com relação ao contexto ou situação da vítima e que possam indicar risco de novas agressões? Anote e explique.', r['p2']) +
-    pergTexto(3,'Como a vítima se apresenta física e emocionalmente? Descreva.', r['p3']) +
-    pergTexto(4,'Existe o risco de a vítima tentar suicídio ou existem informações de que tenha tentado se matar?', r['p4']) +
-    pergTexto(5,'A vítima ainda reside com o(a) agressor(a) ou ele tem acesso fácil à sua residência? Explique a situação.', r['p5']) +
-    pergTexto(6,'Descreva, de forma sucinta, outras circunstâncias que chamaram sua atenção e que poderão representar risco de novas agressões, a serem observadas no fluxo de atendimento.', r['p6']) +
-    pergTexto(7,'Quais são os encaminhamentos sugeridos para a vítima?', r['p7']) +
-    '<div style="margin-bottom:8px;page-break-inside:avoid;break-inside:avoid">' +
-      '<div style="' + J + S + 'margin-bottom:4px"><strong>8.</strong> A vítima concordou com os encaminhamentos? ' +
-        '<span style="display:inline-flex;align-items:center;gap:3px;margin-right:12px">Sim ' + cb('', r['concordou']==='Sim') + '</span>' +
-        '<span style="display:inline-flex;align-items:center;gap:3px">Não ' + cb('', r['concordou']==='Não') + '</span>' +
-        ' Por quê?' +
-      '</div>' +
-      (r['p8'] ? '<div style="' + S + 'font-style:italic;padding:4px 8px;background:#f5f5f5;border-left:3px solid #555">' + r['p8'] + '</div>' : '') +
-    '</div>' +
-
-    '<div style="page-break-inside:avoid;break-inside:avoid;margin-top:8px">' +
-    '<div style="margin-top:12px;border:1px solid #000;padding:7px 10px;' + J + S + 'font-size:10pt">O Formulário Nacional de Avaliação de Risco foi instituído pela Resolução Conjunta CNJ/CNMP nº 5/2020 e é um instrumento destinado a identificar fatores de risco de a mulher vir a sofrer qualquer forma de violência no âmbito das relações domésticas e familiares.</div></div>'
-  );
-};
+// FONAR: ver js/pcsp-doc-fonar.js

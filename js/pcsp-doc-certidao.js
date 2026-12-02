@@ -23,7 +23,7 @@ PCSP_DOCS.certidao = {
     { id: 'numBO',          label: 'Número do BO', placeholder: 'Ex: 000001/2026', required: false },
     { id: 'numProcesso',    label: 'N\u00famero do processo (medida protetiva)', placeholder: 'Ex: 1234567-89.2026.8.26.0000', required: false },
     { id: 'textoLivre',     label: 'Texto livre da certid\u00e3o', placeholder: 'Descreva o conte\u00fado da certid\u00e3o...', type: 'textarea', required: false },
-    { id: 'nomeEscrivao',   label: 'Nome completo do(a) escrivão(ã)', placeholder: 'Nome completo' },
+    { id: 'nomeEscrivao',   label: 'Nome completo do(a) escrivão(ã)', placeholder: 'Nome completo', prefill: 'perfilNome' },
   ],
 
   gerar: function(campos, u) {
@@ -31,7 +31,7 @@ PCSP_DOCS.certidao = {
     var J   = S + 'text-align:justify;line-height:1.8;';
     var nome = campos.nomeEnvolvido || '___________________________________';
     var num  = campos.numProcesso   || '___________________________________';
-    var numBO = campos.numBO ? 'número ' + campos.numBO : '_______________';
+    var numBO = campos.numBO ? 'nº. ' + campos.numBO : 'nº. _______________';
     var tipo = campos.tipo;
 
     // Body text
@@ -49,8 +49,7 @@ PCSP_DOCS.certidao = {
           'o(a) indiciado(a) <strong>' + nome + '</strong>, devidamente qualificado(a) nos autos do boletim de ocorr\u00eancia ' + numBO + ', ' +
           'foi cientificado(a) do teor de seu interrogat\u00f3rio e da respectiva nota de culpa, ' +
           'recusando-se a assinar ambos os documentos, bem como n\u00e3o permitiu a coleta de suas ' +
-          'impress\u00f5es datiloscópicas para fins de legitima\u00e7\u00e3o, ' +
-          'o que fa\u00e7o constar para os devidos fins legais.';
+          'impress\u00f5es datiloscópicas para fins de legitima\u00e7\u00e3o.';
         break;
 
       case 'recusa_tco':
