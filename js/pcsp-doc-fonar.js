@@ -205,11 +205,16 @@ PCDoc._fonarRenderStep2 = function () {
             <div class="tmpl-checks">
               ${p.o.map((o, i) => {
                 const op = PCDoc._fonarOpt(o);
-                return `<label class="tmpl-check-label">
-                  <input type="${kind}" name="fonar_${qid}" value="${i}" />
-                  <span>${E(op.l)}${op.spec ? `<input type="text" class="fonar-spec" id="fonar_${qid}_spec${i}" placeholder="${E(op.spec)}" autocomplete="off"
-                    oninput="var c=this.closest('label').querySelector('input[name]');if(this.value)c.checked=true" />` : ''}</span>
-                </label>`;
+                // O campo de texto fica FORA do <label>: no Safari/iOS, campo dentro
+                // do rótulo de uma caixa de marcar não recebe o foco.
+                return `<div class="fonar-opt">
+                  <label class="tmpl-check-label">
+                    <input type="${kind}" name="fonar_${qid}" value="${i}" />
+                    <span>${E(op.l)}</span>
+                  </label>
+                  ${op.spec ? `<input type="text" class="fonar-spec" id="fonar_${qid}_spec${i}" placeholder="${E(op.spec)}" autocomplete="off"
+                    aria-label="${E(op.spec)}" oninput="if(this.value)this.previousElementSibling.querySelector('input').checked=true" />` : ''}
+                </div>`;
               }).join('')}
             </div>
           </fieldset>`;

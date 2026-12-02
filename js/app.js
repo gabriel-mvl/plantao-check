@@ -162,29 +162,36 @@ function mountUnitPicker(container, initial) {
 
   const deptSel = $(uid + 'Dept'), unitSel = $(uid + 'Unit'), filter = $(uid + 'Filter'), preview = $(uid + 'Preview');
   let units = [];
+  filter.disabled = false;
+  filter.placeholder = 'Buscar unidade por nome ou cidade';
 
+  // Sem departamento escolhido, a busca percorre todas as unidades do estado
   function fillUnits(keepKey) {
-    const q = norm(filter.value);
-    const list = units.filter((u) => !q || norm(`${u.nome} ${u.mun} ${u.div}`).includes(q));
+    const q = norm(filter.value).trim();
+    const todos = !deptSel.value;
+    // cada palavra digitada precisa iniciar alguma palavra (em qualquer ordem) do nome, cidade ou divisão
+    const tokens = q.replace(/[.\-–—]/g, ' ').split(/\s+/).filter(Boolean);
+    const casa = (u) => { const h = ' ' + norm(`${u.nome} ${u.mun} ${u.div}`).replace(/[.\-–—/()]/g, ' '); return tokens.every((t) => h.includes(' ' + t)); };
+    units = todos
+      ? (q.length >= 2 ? PCSP_UNITS.filter(casa).slice(0, 150) : [])
+      : PCSP_UNITS.filter((u) => u.dept_raw === deptSel.value && (!tokens.length || casa(u)));
+    units.sort((a, b) => (a.div || '').localeCompare(b.div || '', 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
+    unitSel.disabled = !units.length;
+    if (!units.length) {
+      unitSel.innerHTML = `<option value="">${todos ? (q.length >= 2 ? 'Nenhuma unidade encontrada' : 'Escolha o departamento ou digite acima') : 'Nenhuma unidade encontrada'}</option>`;
+      updatePreview();
+      return;
+    }
     const groups = {};
-    list.forEach((u) => { (groups[u.div || 'Outras'] = groups[u.div || 'Outras'] || []).push(u); });
-    unitSel.innerHTML = `<option value="">${list.length ? 'Selecione a unidade…' : 'Nenhuma unidade encontrada'}</option>` +
+    units.forEach((u) => { const g = (todos ? u.dept : u.div) || 'Outras'; (groups[g] = groups[g] || []).push(u); });
+    unitSel.innerHTML = `<option value="">Selecione a unidade… (${units.length})</option>` +
       Object.keys(groups).sort((a, b) => a.localeCompare(b, 'pt-BR')).map((g) =>
         `<optgroup label="${esc(g)}">${groups[g].map((u) => {
-          const i = units.indexOf(u);
           const label = u.nome + (u.mun && !u.nome.includes(u.mun) ? ` — ${u.mun}` : '');
-          return `<option value="${i}">${esc(label)}</option>`;
+          return `<option value="${units.indexOf(u)}">${esc(label)}</option>`;
         }).join('')}</optgroup>`).join('');
-    if (keepKey !== undefined && keepKey !== null) unitSel.value = String(keepKey);
+    if (keepKey !== undefined && keepKey !== null && keepKey !== '') unitSel.value = String(keepKey);
     updatePreview();
-  }
-  function onDept() {
-    units = PCSP_UNITS.filter((u) => u.dept_raw === deptSel.value)
-      .sort((a, b) => (a.div || '').localeCompare(b.div || '', 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
-    filter.value = '';
-    filter.disabled = unitSel.disabled = !deptSel.value;
-    if (!deptSel.value) unitSel.innerHTML = '<option value="">Selecione o departamento primeiro</option>';
-    else fillUnits();
   }
   function selected() { return unitSel.value === '' ? null : units[+unitSel.value] || null; }
   function updatePreview() {
@@ -192,15 +199,27 @@ function mountUnitPicker(container, initial) {
     preview.classList.toggle('hidden', !u);
     if (u) preview.innerHTML = `<strong>${esc(u.nome)}</strong>${esc(u.div || '')}<br>${esc(PCDoc.helpers.fmtEndereco(u))}`;
   }
-  deptSel.addEventListener('change', onDept);
-  filter.addEventListener('input', () => fillUnits(unitSel.value));
-  unitSel.addEventListener('change', updatePreview);
+  function selectUnit(u) {
+    if (deptSel.value !== u.dept_raw) { deptSel.value = u.dept_raw; filter.value = ''; }
+    fillUnits();
+    const idx = units.indexOf(u);
+    if (idx >= 0) unitSel.value = String(idx);
+    updatePreview();
+  }
+  deptSel.addEventListener('change', () => { filter.value = ''; fillUnits(); });
+  filter.addEventListener('input', () => {
+    const cur = selected();
+    fillUnits();
+    if (cur) { const idx = units.indexOf(cur); if (idx >= 0) unitSel.value = String(idx); }
+    updatePreview();
+  });
+  unitSel.addEventListener('change', () => { const u = selected(); if (u && !deptSel.value) selectUnit(u); else updatePreview(); });
 
+  fillUnits();
   if (initial?.departamento) {
-    deptSel.value = initial.departamento;
-    onDept();
-    const idx = units.findIndex((u) => u.nome === initial.unidade_nome && (u.div || '') === (initial.unidade_div || ''));
-    if (idx >= 0) { unitSel.value = String(idx); updatePreview(); }
+    const u = PCSP_UNITS.find((x) => x.dept_raw === initial.departamento && x.nome === initial.unidade_nome && (x.div || '') === (initial.unidade_div || ''));
+    if (u) selectUnit(u);
+    else { deptSel.value = initial.departamento; fillUnits(); }
   }
 
   return {

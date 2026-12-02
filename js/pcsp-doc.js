@@ -426,10 +426,17 @@ const PCDoc = (() => {
     });
 
     // Generate body HTML
-    const corpoHtml = doc.gerar(camposSeguros, u, { dataExtenso: _dataExtenso(), unidade: u });
-
-    // Full doc HTML for print
-    const fullHtml = _docHtml(u, doc.tituloDocumento || doc.titulo, corpoHtml, { semCabecalho: doc.semCabecalho });
+    const ctx = { dataExtenso: _dataExtenso(), unidade: u };
+    let fullHtml;
+    if (doc.documento) {
+      // Documento com layout de página próprio (ex.: liberação de corpo)
+      const r = doc.documento(camposSeguros, u, ctx);
+      fullHtml = r.html;
+      PCDoc._lastCopyHtml = r.copyHtml || r.html;
+    } else {
+      const corpoHtml = doc.gerar(camposSeguros, u, ctx);
+      fullHtml = _docHtml(u, doc.tituloDocumento || doc.titulo, corpoHtml, { semCabecalho: doc.semCabecalho });
+    }
 
     // Store for print/copy
     PCDoc._lastHtml   = fullHtml;
@@ -444,6 +451,7 @@ const PCDoc = (() => {
       preview.style.background = '#fff';
       preview.style.borderRadius = '6px';
       preview.style.padding = '.75rem';
+      PCDoc._fitPreview(preview);
     }
 
     const output = document.getElementById('pcdocOutput');
@@ -526,7 +534,7 @@ const PCDoc = (() => {
         };
         set('logradouro', data.logradouro);
         set('bairro',     data.bairro);
-        set('cidade',     data.localidade ? `${data.localidade}/SP` : '');
+        set('cidade',     data.localidade ? `${data.localidade}/${data.uf || 'SP'}` : '');
 
         if (status) { status.textContent = '✓'; status.className = 'pcdoc-cep-status ok'; }
 
@@ -745,6 +753,16 @@ PCDoc.copyRich = async function(html) {
   }
   holder.remove();
   return ok;
+};
+
+// Reduz a pré-visualização de documentos com largura fixa de página para caber no modal
+PCDoc._fitPreview = function(preview) {
+  const page = preview.querySelector('[data-page-width]');
+  preview.style.overflowX = '';
+  if (!page) return;
+  const w = page.getBoundingClientRect().width / (parseFloat(page.style.zoom) || 1);
+  const avail = preview.clientWidth - 24;
+  if (w > avail) page.style.zoom = String(avail / w);
 };
 
 // Escapa texto digitado antes de inseri-lo no HTML dos documentos

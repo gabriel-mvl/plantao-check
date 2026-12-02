@@ -1,13 +1,12 @@
 /* ============================================================
    PLANTÃO CHECK — Service Worker v4
    - Páginas (navegação): rede primeiro, cache como reserva offline.
-   - Arquivos estáticos: cache imediato + atualização em segundo plano.
+   - Arquivos estáticos: rede primeiro (versão mais nova), cache se offline.
    - Supabase (dados e login): nunca passa pelo cache.
    ============================================================ */
 
-const VERSION = 'v4.1.1';
+const VERSION = 'v4.2.0';
 const CACHE_STATIC = 'plantaocheck-static-' + VERSION;
-const CACHE_RUNTIME = 'plantaocheck-runtime-' + VERSION;
 
 const BASE = self.location.pathname.replace(/sw\.js$/, '');
 
@@ -34,7 +33,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_STATIC && k !== CACHE_RUNTIME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_STATIC).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -63,20 +62,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Estáticos do próprio app: cache + revalidação
-  const sameOrigin = url.origin === self.location.origin;
-  if (sameOrigin) {
+  // Estáticos do próprio app: rede primeiro, para nunca misturar arquivos de
+  // versões diferentes após uma atualização; cache só quando estiver offline.
+  if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(req, { ignoreSearch: sameOrigin }).then((cached) => {
-        const network = fetch(req).then((res) => {
-          if (res.ok || res.type === 'opaque') {
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
             const copy = res.clone();
-            caches.open(sameOrigin ? CACHE_STATIC : CACHE_RUNTIME).then((c) => c.put(req, copy));
+            caches.open(CACHE_STATIC).then((c) => c.put(req, copy));
           }
           return res;
-        }).catch(() => cached);
-        return cached || network;
-      })
+        })
+        .catch(() => caches.match(req, { ignoreSearch: true }))
     );
   }
 });

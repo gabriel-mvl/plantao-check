@@ -1,6 +1,6 @@
 /* ============================================================
-   Documentos adicionais: Termo de pedido de MPU, Liberação de
-   corpo necropsiado e Etiqueta da coleta de sangue.
+   Documentos adicionais: Termo de pedido de MPU e Liberação de
+   corpo necropsiado.
    Depende de pcsp-doc.js. Os valores em `campos` já chegam
    escapados pelo motor (PCDoc._gerar).
    ============================================================ */
@@ -129,36 +129,44 @@
   };
 
   // ── LIBERAÇÃO DE CORPO NECROPSIADO ─────────────────────────
+  // Layout idêntico ao modelo: página 1 (termo, com cabeçalho e rodapé da
+  // unidade) e página 2 (autorização em tabela, em uma única folha, com o
+  // brasão em marca d'água).
   const RELACOES = [
     'RELAÇÃO DE PARENTESCO, MESMO QUE REMOTO',
     'RELAÇÃO DE EMPREGO COM A VÍTIMA',
     'RELAÇÃO DE AMIZADE COM A VÍTIMA',
     'UNIÃO ESTÁVEL COM A VÍTIMA SEM REGISTRO EM CARTÓRIO',
   ];
+  const OUTRA = 'OUTRA (especificar)';
 
   PCSP_DOCS.liberacaoCorpo = {
     id: 'liberacaoCorpo',
     icone: 'file-check',
     titulo: 'Liberação de Corpo Necropsiado',
-    tituloDocumento: 'TERMO DE DECLARAÇÕES PARA FINS DAS PORTARIAS DGP-10 E 13/93\n(LIBERAÇÃO DE CORPO NECROPSIADO)',
     subtitulo: 'Termo de declarações + autorização — Portarias DGP-10 e 13/93',
     campos: [
       { type: 'section', label: 'Autoridade' },
       { id: 'delegado', label: 'Delegado(a) de Polícia', placeholder: 'Nome completo' },
       { id: 'escrivao', label: 'Escrivão(ã) de Polícia', placeholder: 'Nome completo', prefill: 'perfilNome' },
+      { id: 'cargoEscrivao', label: 'Cargo', type: 'select', default: 'Escrivão de Polícia',
+        options: [{ value: 'Escrivão de Polícia', label: 'Escrivão de Polícia' }, { value: 'Escrivã de Polícia', label: 'Escrivã de Polícia' }] },
       { type: 'section', label: 'Requerente' },
+      { id: 'reqSexo', label: 'Sexo do(a) requerente', type: 'radio', options: ['Masculino', 'Feminino'], default: 'Masculino' },
       { id: 'reqNome', label: 'Nome do(a) requerente', placeholder: 'Nome completo' },
       { id: 'reqNac', label: 'Nacionalidade', placeholder: 'Ex: brasileiro(a)', required: false },
       { id: 'reqNat', label: 'Naturalidade', placeholder: 'Ex: Itu/SP', required: false },
-      { id: 'reqFil', label: 'Filiação', placeholder: 'Ex: FULANO DE TAL e FULANA DE TAL', required: false },
+      { id: 'reqPai', label: 'Nome do pai', placeholder: '', required: false },
+      { id: 'reqMae', label: 'Nome da mãe', placeholder: '', required: false },
       { id: 'reqRG', label: 'RG', placeholder: 'Ex: 12.345.678-9 SSP/SP' },
       { id: 'reqNasc', label: 'Data de nascimento', placeholder: 'dd/mm/aaaa', required: false },
       { id: 'reqProf', label: 'Profissão', placeholder: '', required: false },
-      { id: 'reqEnd', label: 'Endereço', placeholder: 'Rua, nº, bairro, cidade - UF', required: false },
+      { id: 'reqEnd', label: 'Endereço (digite o CEP para preencher)', type: 'address', required: false },
       { id: 'reqTel', label: 'Telefone', placeholder: 'Ex: (11) 90000-0000', required: false },
       { id: 'reqEmail', label: 'E-mail', placeholder: '', required: false },
-      { id: 'vinculo', label: 'Parentesco, emprego ou amizade declarado', placeholder: 'Ex: é filho(a) do(a) falecido(a)' },
-      { id: 'relacao', label: 'Demonstrou o requerente', type: 'radio', options: RELACOES, default: RELACOES[0], inline: false },
+      { id: 'vinculo', label: 'Declaração sobre parentesco, emprego ou amizade', placeholder: 'Ex: é filho do falecido' },
+      { id: 'relacao', label: 'Demonstrou o requerente', type: 'radio', options: RELACOES.concat([OUTRA]), default: RELACOES[0], inline: false },
+      { id: 'relacaoOutra', label: 'Se "outra", especifique', placeholder: 'Ex: RESPONSÁVEL LEGAL PELO SEPULTAMENTO', required: false },
       { type: 'section', label: 'Falecido(a)' },
       { id: 'cadNome', label: 'Nome completo', placeholder: '' },
       { id: 'cadRG', label: 'RG', placeholder: '', required: false },
@@ -167,7 +175,8 @@
       { id: 'cadSexo', label: 'Sexo', type: 'select', options: [{ value: 'Masculino', label: 'Masculino' }, { value: 'Feminino', label: 'Feminino' }], required: false },
       { id: 'cadNac', label: 'Nacionalidade', placeholder: '', required: false },
       { id: 'cadNat', label: 'Naturalidade', placeholder: '', required: false },
-      { id: 'cadFil', label: 'Filiação', placeholder: '', required: false },
+      { id: 'cadPai', label: 'Nome do pai', placeholder: '', required: false },
+      { id: 'cadMae', label: 'Nome da mãe', placeholder: '', required: false },
       { type: 'section', label: 'Registro e IML' },
       { id: 'numBO', label: 'Nº do BO', placeholder: 'Ex: AB1234-1/2026' },
       { id: 'natureza', label: 'Natureza do registro da morte', placeholder: 'Ex: Morte suspeita' },
@@ -176,79 +185,116 @@
       { id: 'imlNome', label: 'Unidade do IML onde se encontra o corpo', default: 'Núcleo de Perícias Médico Legais (NPML) de Sorocaba' },
       { id: 'imlEnd', label: 'Endereço e telefone do IML', default: 'Rua Comendador Abílio Soares, 380, Jardim América, Sorocaba - SP, CEP 18046-690. Telefone de contato: (15) 3222-0775', required: false },
     ],
-    gerar(c, u, ctx) {
+    documento(c, u) {
+      const E = PCDoc._escTxt;
+      const fem = c.reqSexo === 'Feminino';
+      const g = (m, f) => (fem ? f : m);
+      const B = '__________';
+      const v = (x) => x || B;
       const d = new Date();
       const meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-      const ql = (parts) => parts.filter(Boolean).join(', ');
+      const filiacao = (pai, mae) => (pai || mae ? [pai, mae].filter(Boolean).join(' e ') : '');
+      const brasao = typeof BRASAO_PCSP !== 'undefined' ? BRASAO_PCSP : '';
+      const ARIAL = 'font-family:Arial,Helvetica,sans-serif;color:#000;';
+
+      // ── Página 1: termo de declarações
+      const cab = `
+        <div style="display:flex;align-items:center;gap:4mm;${ARIAL}font-size:10pt;line-height:1.3">
+          ${brasao ? `<img src="${brasao}" alt="" style="width:20mm;height:auto;flex-shrink:0" />` : ''}
+          <div>
+            <div>Secretaria da Segurança Pública</div>
+            <div style="font-weight:bold">POLÍCIA CIVIL DO ESTADO DE SÃO PAULO</div>
+            <div>${E(u.dept)}</div>
+            ${u.div ? `<div>${E(u.div)}</div>` : ''}
+            <div>${E(u.nome)}</div>
+          </div>
+        </div>
+        <div style="border-top:1.5px solid #999;margin:4mm 0 8mm"></div>`;
+
+      const P = (html) => `<p style="margin:0;text-align:justify;text-indent:12mm;line-height:1.75">${html}</p>`;
+      const qualif = [
+        c.reqNac || B, c.reqNat ? `natural de ${c.reqNat}` : B,
+        `${g('filho', 'filha')} de ${filiacao(c.reqPai, c.reqMae) || B}`,
+        `${g('portador', 'portadora')} da cédula de identidade nº ${v(c.reqRG)}`,
+        `residente à ${v(c.reqEnd)}`, `telefone ${v(c.reqTel)}`, `endereço eletrônico ${v(c.reqEmail)}`,
+      ].join(', ');
+      const sig = (nome, cargo) => `<div style="margin-top:11mm"><div>${v(nome)}</div><div style="font-weight:bold">${cargo}</div></div>`;
       const termo = `
-        <p style="margin:0 0 10pt;text-align:justify;text-indent:2.5em">Aos ${d.getDate()} dias do mês de ${meses[d.getMonth()]} de ${d.getFullYear()}, na sede da(o) ${PCDoc._escTxt(u.nome)}, onde presente se achava o(a) Dr.(a) ${c.delegado}, Delegado(a) de Polícia, aí comparece o(a) Sr.(a) <strong>${c.reqNome}</strong>, ${ql([
-          c.reqNac, c.reqNat ? `natural de ${c.reqNat}` : '', c.reqFil ? `filho(a) de ${c.reqFil}` : '',
-          `portador(a) da cédula de identidade nº ${c.reqRG}`, c.reqEnd ? `residente à ${c.reqEnd}` : '',
-          c.reqTel ? `telefone ${c.reqTel}` : '', c.reqEmail ? `endereço eletrônico ${c.reqEmail}` : '',
-        ])}, o(a) qual se apresentou para a liberação do cadáver de <strong>${c.cadNome}</strong> junto ao <strong>${c.imlNome}</strong>. Indagado(a) sobre a existência de parentesco com o(a) falecido(a), mesmo que remota, de emprego ou amizade, assim se manifestou: <strong>${c.vinculo}</strong>.</p>
-        <p style="margin:0 0 10pt;text-align:justify;text-indent:2.5em">Convencida a autoridade policial das declarações ofertadas, a mesma procederá, em documento próprio, a autorização para liberação do corpo, seguindo o mesmo assinado pelo escrivão de seu cargo. Nada mais havendo a tratar, determinou a autoridade policial o encerramento do presente.</p>
-        ${assin(c.delegado, 'Delegado(a) de Polícia', true)}
-        ${assin(c.reqNome, 'Interessado(a)', true)}
-        ${assin(c.escrivao, 'Escrivão(ã) de Polícia', true)}`;
-
-      const L = (rot, val) => `<strong>${rot}:</strong> ${val || ''}<br>`;
-      const autorizacao = `
-        <div style="page-break-before:always;break-before:page;height:0"></div>
-        <p style="text-align:center;margin:18pt 0 0"><strong>AUTORIZAÇÃO PARA LIBERAÇÃO DE CORPO NECROPSIADO</strong></p>
-        <p style="text-align:center;margin:0 0 12pt"><strong>(artigo 3º da Portaria DGP-10/93 c/c Portaria DGP-13/93)</strong></p>
-        <p style="margin:0 0 10pt;line-height:1.7">
-          ${L('DATA', d.toLocaleDateString('pt-BR'))}
-          ${L('DP ÁREA DO ÓBITO', c.dpObito)}
-          ${L('DP ÁREA DO REGISTRO', c.dpRegistro || PCDoc._escTxt(u.nome))}
-        </p>
-        <p style="margin:0 0 10pt;line-height:1.7">
-          ${L('REQUERENTE', c.reqNome)}${L('RG', c.reqRG)}${L('DATA DE NASCIMENTO', c.reqNasc)}${L('NATURALIDADE', c.reqNat)}
-          ${L('FILIAÇÃO', c.reqFil)}${L('PROFISSÃO', c.reqProf)}${L('ENDEREÇO', c.reqEnd)}${L('TELEFONE', c.reqTel)}
-        </p>
-        <p style="margin:0 0 10pt;line-height:1.7">
-          ${L('CADÁVER RECLAMADO (NOME COMPLETO)', c.cadNome)}${L('RG', c.cadRG)}${L('DATA DE NASCIMENTO', c.cadNasc)}
-          ${L('DATA DO ÓBITO', c.cadObito)}${L('SEXO', c.cadSexo)}${L('NACIONALIDADE', c.cadNac)}${L('NATURALIDADE', c.cadNat)}${L('FILIAÇÃO', c.cadFil)}
-        </p>
-        <p style="margin:0 0 10pt"><strong>UNIDADE DO IML ONDE SE ENCONTRA O CORPO:</strong><br>${c.imlNome}${c.imlEnd ? ' - ' + c.imlEnd : ''}</p>
-        <p style="margin:0 0 10pt;line-height:1.7">${L('Nº DO B.O.', c.numBO)}${L('NATUREZA DO REGISTRO DA MORTE', c.natureza)}</p>
-        <p style="margin:0 0 10pt"><strong>DEMONSTROU O REQUERENTE, CONFORME TERMO DE DECLARAÇÕES:</strong><br>
-          ${RELACOES.map((r) => `(${c.relacao === PCDoc._escTxt(r) ? 'X' : '&nbsp;&nbsp;'}) ${r}`).join('<br>')}</p>
-        <p style="text-align:center;margin:12pt 0 6pt"><strong>A U T O R I Z A Ç Ã O</strong></p>
-        <p style="margin:0 0 12pt;text-align:justify">DIANTE DISSO, A AUTORIDADE POLICIAL AUTORIZOU A RETIRADA DO CORPO NECROPSIADO SUPRA DESCRITO, DESDE QUE OBSERVADAS, PELO INSTITUTO MÉDICO LEGAL - IML, TODAS AS FORMALIDADES ESPECIFICADAS NAS PORTARIAS DGP-10, DE 4 DE MAIO DE 1993 e DGP-13, DE 12 DE MAIO DE 1993.</p>
-        <p style="margin:18pt 0 2pt">ASSINATURA DO REQUERENTE: ____________________________________________</p>
-        <p style="margin:0 0 14pt;font-size:10pt">(CIENTE QUE A LIBERAÇÃO DO CORPO SÓ SE EFETIVARÁ QUANDO COMPROVADA A DECLARAÇÃO DO ÓBITO ONDE CONSTE O CARTÓRIO)</p>
-        <p style="margin:0 0 4pt"><strong>DESPACHO DA AUTORIDADE POLICIAL</strong></p>
-        <p style="margin:0 0 10pt;text-align:justify">JUNTE-SE AO PRESENTE O TERMO DECLARAÇÕES DO REQUERENTE, FIRMADO POR 2 (DUAS) TESTEMUNHAS, ELEVANDO-SE TUDO, APÓS, AO ALVEDRIO DO EXMO. SR. DELEGADO DE POLÍCIA TITULAR.</p>
-        ${assin(c.delegado, 'Delegado(a) de Polícia de Serviço')}`;
-      return termo + autorizacao;
-    },
-  };
-
-  // ── ETIQUETA DA COLETA DE SANGUE ───────────────────────────
-  PCSP_DOCS.etiquetaSangue = {
-    id: 'etiquetaSangue',
-    icone: 'tag',
-    titulo: 'Etiqueta — Coleta de Sangue',
-    tituloDocumento: '',
-    subtitulo: 'Identificação do frasco/envelope da amostra',
-    semCabecalho: true,
-    campos: [
-      { id: 'nome', label: 'Nome completo do(a) examinado(a)', placeholder: 'Ex: FULANO DE TAL' },
-      { id: 'rg', label: 'RG (com órgão emissor)', placeholder: 'Ex: 12.345.678-9 SSP/SP' },
-      { id: 'cpf', label: 'CPF', placeholder: 'Ex: 000.000.000-00', required: false },
-      { id: 'bo', label: 'Nº do BO', placeholder: 'Ex: AB1234-1/2026' },
-      { id: 'copias', label: 'Quantidade de etiquetas na folha', type: 'select', default: '4',
-        options: ['1', '2', '4', '6', '8'].map((n) => ({ value: n, label: n })) },
-    ],
-    gerar(c) {
-      const etiqueta = `
-        <div style="border:1px dashed #555;padding:8pt 10pt;font-family:Arial,Helvetica,sans-serif;font-size:11pt;line-height:1.45;page-break-inside:avoid;break-inside:avoid">
-          <div><strong>${c.nome.toUpperCase()}</strong></div>
-          <div>RG ${c.rg}${c.cpf ? `, CPF ${c.cpf}` : ''}</div>
-          <div>BO nº: ${c.bo}</div>
+        <div style="flex:1;border:1px solid #000;padding:2mm 1.5mm;display:flex;flex-direction:column;${ARIAL}font-size:10pt">
+          <div style="text-align:center;font-weight:bold;line-height:1.3;margin-bottom:7mm">TERMO DE DECLARAÇÕES PARA FINS DAS PORTARIAS DGP-10 E 13/93<br>(LIBERAÇÃO DE CORPO NECROPSIADO)</div>
+          ${P(`Aos ${d.getDate()} dias do mês de ${meses[d.getMonth()]} de ${d.getFullYear()}, na sede da(o) ${E(u.nome)}, onde presente se achava o(a) Dr.(a) ${v(c.delegado)}, Delegado(a) de Polícia, aí comparece ${g('o Sr.', 'a Sra.')} <strong>${v(c.reqNome)}</strong>, ${qualif}, ${g('o qual', 'a qual')} se apresentou para a liberação do cadáver de ${v(c.cadNome)} junto ao <strong>${v(c.imlNome)}</strong>. ${g('Indagado', 'Indagada')} sobre a existência de parentesco com o(a) falecido(a), mesmo que remota, de emprego ou amizade, assim se manifestou: <strong>${v(c.vinculo)}</strong>.`)}
+          ${P('Convencida a autoridade policial das declarações ofertadas, a mesma procederá, em documento próprio, a autorização para liberação do corpo, seguindo o mesmo assinado pelo escrivão de seu cargo. Nada mais havendo a tratar, determinou a autoridade policial o encerramento do presente.')}
+          <div style="margin-top:12mm;line-height:1.35">
+            ${sig(c.delegado, 'Delegado(a) de Polícia')}
+            ${sig(c.reqNome, g('Interessado', 'Interessada'))}
+            ${sig(c.escrivao, c.cargoEscrivao || 'Escrivão de Polícia')}
+          </div>
         </div>`;
-      const n = Math.max(1, parseInt(c.copias, 10) || 1);
-      return `<div style="display:grid;grid-template-columns:repeat(${n > 1 ? 2 : 1},minmax(0,1fr));gap:10pt">${etiqueta.repeat(n)}</div>`;
+      const rod = `
+        <div style="border-top:1.5px solid #999;margin-top:6mm;padding-top:2mm;text-align:center;${ARIAL}font-size:8pt;line-height:1.4">
+          <div style="font-weight:bold">${E(u.nome)}</div>
+          <div>${E(PCDoc.helpers.fmtEndereco(u))}</div>
+        </div>`;
+
+      // ── Página 2: autorização (tabela)
+      const TD = `border:1px solid #000;padding:1.6mm 2mm;vertical-align:top;${ARIAL}font-size:8pt;line-height:1.3;background:transparent;`;
+      const H = 'height:9.5mm;';
+      const cel = (rot, val, span) => `<td${span ? ` colspan="${span}"` : ''} style="${TD}${H}"><strong>${rot}</strong>: ${val || ''}</td>`;
+      const rel = RELACOES.map((r) => `(${c.relacao === E(r) ? 'X' : '&nbsp;&nbsp;'}) ${r}`);
+      if (c.relacao === E(OUTRA)) rel.push(`(X) ${(c.relacaoOutra || B).toUpperCase()}`);
+      const dataHoje = d.toLocaleDateString('pt-BR');
+      const tabela = `
+        <table style="width:100%;border-collapse:collapse;border:1.5px solid #000;table-layout:fixed;position:relative;z-index:1">
+          <colgroup><col style="width:33.33%"><col style="width:33.33%"><col style="width:33.34%"></colgroup>
+          <tr><td colspan="3" style="${TD}text-align:center;font-size:10pt;font-weight:bold;padding:2mm">AUTORIZAÇÃO PARA LIBERAÇÃO DE CORPO NECROPSIADO<br>(artigo 3º da Portaria DGP-10/93 c/c Portaria DGP-13/93)</td></tr>
+          <tr>${cel('DATA', dataHoje)}${cel('DP ÁREA DO ÓBITO', c.dpObito)}${cel('DP ÁREA DO REGISTRO', c.dpRegistro || E(u.nome))}</tr>
+          <tr>${cel('REQUERENTE', c.reqNome, 3)}</tr>
+          <tr>${cel('RG', c.reqRG)}${cel('DATA DE NASCIMENTO', c.reqNasc)}${cel('NATURALIDADE', c.reqNat)}</tr>
+          <tr>${cel('FILIAÇÃO', filiacao(c.reqPai, c.reqMae), 3)}</tr>
+          <tr>${cel('PROFISSÃO', c.reqProf, 3)}</tr>
+          <tr>${cel('ENDEREÇO', c.reqEnd, 2)}${cel('TELEFONE', c.reqTel)}</tr>
+          <tr>${cel('CADÁVER RECLAMADO (NOME COMPLETO)', c.cadNome, 3)}</tr>
+          <tr>${cel('RG', c.cadRG)}${cel('DATA DE NASCIMENTO', c.cadNasc)}${cel('DATA DO ÓBITO', c.cadObito)}</tr>
+          <tr>${cel('SEXO', c.cadSexo)}${cel('NACIONALIDADE', c.cadNac)}${cel('NATURALIDADE', c.cadNat)}</tr>
+          <tr>${cel('FILIAÇÃO', filiacao(c.cadPai, c.cadMae), 3)}</tr>
+          <tr><td colspan="3" style="${TD}font-size:9pt"><strong>UNIDADE DO IML ONDE SE ENCONTRA O CORPO</strong>:<br>${v(c.imlNome)}${c.imlEnd ? ' - ' + c.imlEnd : ''}</td></tr>
+          <tr>${cel('Nº DO B.O.', c.numBO)}${cel('NATUREZA DO REGISTRO DA MORTE', c.natureza, 2)}</tr>
+          <tr><td colspan="3" style="${TD}font-size:9pt"><strong>DEMONSTROU O REQUERENTE, CONFORME TERMO DE DECLARAÇÕES</strong>:<br>${rel.join('<br>')}</td></tr>
+          <tr><td colspan="3" style="${TD}font-size:9pt">
+            <div style="text-align:center;font-weight:bold;letter-spacing:.35em;margin-bottom:3mm">AUTORIZAÇÃO</div>
+            <div style="text-align:justify">DIANTE DISSO, A AUTORIDADE POLICIAL AUTORIZOU A RETIRADA DO CORPO NECROPSIADO SUPRA DESCRITO, DESDE QUE OBSERVADAS, PELO INSTITUTO MÉDICO LEGAL - IML, TODAS AS FORMALIDADES ESPECIFICADAS NAS PORTARIAS DGP-10, DE 4 DE MAIO DE 1993 e DGP-13, DE 12 DE MAIO DE 1993.</div>
+          </td></tr>
+          <tr><td colspan="3" style="${TD}text-align:center">
+            ASSINATURA DO REQUERENTE:
+            <div style="border-bottom:1px solid #000;width:82%;margin:6mm auto 1mm"></div>
+            <em>(CIENTE QUE A LIBERAÇÃO DO CORPO SÓ SE EFETIVARÁ QUANDO COMPROVADA A DECLARAÇÃO DO ÓBITO ONDE CONSTE O CARTÓRIO)</em>
+          </td></tr>
+          <tr><td colspan="3" style="${TD}text-align:center">
+            <div style="font-weight:bold;margin-bottom:2.5mm">DESPACHO DA AUTORIDADE POLICIAL</div>
+            JUNTE-SE AO PRESENTE O TERMO DECLARAÇÕES DO REQUERENTE, FIRMADO POR 2 (DUAS) TESTEMUNHAS, ELEVANDO-SE TUDO, APÓS, AO ALVEDRIO DO EXMO. SR. DELEGADO DE POLÍCIA TITULAR
+          </td></tr>
+          <tr><td colspan="3" style="${TD}text-align:center;padding-top:5mm;padding-bottom:2mm">
+            ${c.delegado ? c.delegado.toUpperCase() : 'NOME DO DELEGADO'}<br><strong>Delegado(a) de Polícia de Serviço</strong>
+          </td></tr>
+        </table>`;
+      const marca = brasao
+        ? `<img src="${brasao}" alt="" style="position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);width:150mm;opacity:.11;z-index:0;pointer-events:none" />`
+        : '';
+
+      const PAGE = 'position:relative;width:186mm;min-height:270mm;box-sizing:border-box;display:flex;flex-direction:column;background:#fff;';
+      const css = `<style>
+        @page { size: A4; margin: 12mm; }
+        @media print {
+          body { padding: 0 !important; }
+          .lib-pg { height: 272mm !important; min-height: 0 !important; overflow: hidden; break-after: page; page-break-after: always; }
+          .lib-pg:last-child { break-after: auto; page-break-after: auto; }
+          .lib-sep { display: none !important; }
+        }
+      </style>`;
+      const pagina1 = `<section class="lib-pg" style="${PAGE}">${cab}${termo}${rod}</section>`;
+      const pagina2 = `<section class="lib-pg" style="${PAGE}padding-top:12mm">${marca}${tabela}</section>`;
+      const html = `${css}<div data-page-width style="width:186mm;margin:0 auto">${pagina1}<div class="lib-sep" style="height:6mm;border-top:1px dashed #bbb;margin-top:6mm"></div>${pagina2}</div>`;
+      return { html, copyHtml: `${cab}${termo}${rod}<br style="page-break-before:always">${tabela}` };
     },
   };
 })();

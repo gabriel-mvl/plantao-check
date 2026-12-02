@@ -108,9 +108,8 @@ Documentos gerados com cabeçalho oficial PCSP (brasão + unidade selecionada), 
 |-----------|------------------|
 | **Autorização de Coleta de Sangue** | Dados do condutor, CPF, data |
 | **Autorização de Extração de Celular** | Qualidade (indiciado/investigado/parte), dados do aparelho, endereço via CEP |
-| **Etiqueta da Coleta de Sangue** | Nome, RG, CPF e BO; várias etiquetas por folha para recorte |
 | **Termo de Pedido de MPU** | Vítima, autor, questionário de 18 perguntas e medidas protetivas requeridas |
-| **Liberação de Corpo Necropsiado** | Termo de declarações + autorização (Portarias DGP-10 e 13/93) |
+| **Liberação de Corpo Necropsiado** | Termo de declarações + autorização (Portarias DGP-10 e 13/93) no layout do modelo; autorização em uma folha, com brasão em marca d'água; endereço pelo CEP |
 | **Autorização de Entrada em Residência** | Declarante, endereço, policial responsável (opcional) |
 | **FONAR** | Formulário Nacional de Avaliação de Risco (modelo SSP 97/20): identificação, blocos I a IV (perguntas 1 a 27, com 7.a/7.b e 16.a–c), preenchimento pelo profissional e Parte II. Em branco para a vítima ou preenchido no sistema |
 | **Troca de Plantão** | Lista dinâmica de trocas (data + turno + carreira + nome), assinaturas individuais, bloco "Nada a opor" com delegado titular centralizado |

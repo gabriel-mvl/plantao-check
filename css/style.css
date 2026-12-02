@@ -1015,9 +1015,9 @@ button.list-item:hover, a.list-item:hover { background: var(--bg-hover); }
 .fonar-q { border: 0; padding: 0; margin: 0 0 1.1rem; min-width: 0; }
 .fonar-q legend { font-size: .875rem; font-weight: 500; line-height: 1.45; margin-bottom: .45rem; }
 .fonar-n { display: inline-block; min-width: 1.9rem; font-family: var(--font-mono); font-size: .8125rem; color: var(--text-accent); }
-.fonar-q .tmpl-check-label { width: 100%; }
-.fonar-q .tmpl-check-label > span { flex: 1; display: flex; flex-wrap: wrap; gap: .35rem .6rem; align-items: center; }
-.fonar-spec { min-height: 32px !important; padding: .25rem .5rem !important; font-size: .8125rem !important; flex: 1 1 160px; }
+.fonar-opt { display: flex; flex-wrap: wrap; gap: .4rem; align-items: stretch; }
+.fonar-opt .tmpl-check-label { flex: 1 1 220px; }
+.fonar-spec { width: auto !important; flex: 1 1 180px; min-height: 38px !important; font-size: .875rem !important; }
 .choice-list { display: flex; flex-direction: column; gap: .6rem; }
 .choice-lg { align-items: flex-start; gap: .85rem; padding: .9rem 1rem; text-align: left; }
 .choice-lg strong { font-weight: 600; }

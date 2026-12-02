@@ -20,7 +20,6 @@ const CATALOG = [
 
   // Documentos oficiais
   { id: 'doc-sangue', cat: 'documentos', icon: 'droplet', title: 'Coleta de sangue', sub: 'Autorização — Resolução CONTRAN 432/2013', action: { doc: 'autorizacaoSangue' } },
-  { id: 'doc-etiqueta', cat: 'documentos', icon: 'tag', title: 'Etiqueta da coleta de sangue', sub: 'Identificação da amostra para o IML', action: { doc: 'etiquetaSangue' } },
   { id: 'doc-celular', cat: 'documentos', icon: 'smartphone', title: 'Extração de celular', sub: 'Autorização de acesso a dados do aparelho', action: { doc: 'autorizacaoCelular' } },
   { id: 'doc-entrada', cat: 'documentos', icon: 'door-open', title: 'Entrada em residência', sub: 'Consentimento — art. 5º, XI, CF', action: { doc: 'autorizacaoEntrada' } },
   { id: 'doc-fonar', cat: 'documentos', icon: 'shield-alert', title: 'FONAR', sub: 'Formulário Nacional de Avaliação de Risco', action: { doc: 'fonar' } },
