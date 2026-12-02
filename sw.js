@@ -5,7 +5,7 @@
    - Supabase (dados e login): nunca passa pelo cache.
    ============================================================ */
 
-const VERSION = 'v4.1.0';
+const VERSION = 'v4.1.1';
 const CACHE_STATIC = 'plantaocheck-static-' + VERSION;
 const CACHE_RUNTIME = 'plantaocheck-runtime-' + VERSION;
 
@@ -17,10 +17,10 @@ const STATIC_ASSETS = [
   'vendor/supabase.js',
   'js/theme.js', 'js/icons.js', 'js/supabase.js', 'js/auth.js', 'js/app.js', 'js/catalog.js',
   'js/checklists.js', 'js/templates.js', 'js/templates-extra.js', 'js/artigos.js', 'js/quesitos.js', 'js/bopm.js',
-  'js/pcsp-units.js', 'js/pcsp-doc.js', 'js/pcsp-doc-certidao.js', 'js/pcsp-doc-fonar.js', 'js/pcsp-doc-extra.js',
+  'js/brasao.js', 'js/pcsp-units.js', 'js/pcsp-doc.js', 'js/pcsp-doc-certidao.js', 'js/pcsp-doc-fonar.js', 'js/pcsp-doc-extra.js',
   'fonts/ibm-plex-sans-latin-wght-normal.woff2', 'fonts/ibm-plex-sans-latin-ext-wght-normal.woff2',
   'fonts/ibm-plex-mono-latin-400-normal.woff2', 'fonts/ibm-plex-mono-latin-500-normal.woff2',
-  'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/brasao-pcsp.png',
 ].map((p) => BASE + p);
 
 self.addEventListener('install', (event) => {
@@ -63,10 +63,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Estáticos do próprio app e brasão dos documentos: cache + revalidação
+  // Estáticos do próprio app: cache + revalidação
   const sameOrigin = url.origin === self.location.origin;
-  const brasao = url.hostname === 'upload.wikimedia.org';
-  if (sameOrigin || brasao) {
+  if (sameOrigin) {
     event.respondWith(
       caches.match(req, { ignoreSearch: sameOrigin }).then((cached) => {
         const network = fetch(req).then((res) => {

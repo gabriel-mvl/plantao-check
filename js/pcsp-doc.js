@@ -81,7 +81,7 @@ const PCDoc = (() => {
       <div style="display:flex;align-items:center;gap:1.1rem;
                   padding-bottom:.85rem;border-bottom:2px solid #000;
                   margin-bottom:1.4rem;font-family:Arial,Helvetica,sans-serif">
-        <img src="https://upload.wikimedia.org/wikipedia/commons/a/ad/Bras%C3%A3o_Nacional_PCSP.png"
+        <img src="${typeof BRASAO_PCSP !== 'undefined' ? BRASAO_PCSP : new URL('icons/brasao-pcsp.png', document.baseURI).href}"
              style="width:108px;height:108px;object-fit:contain;flex-shrink:0"
              alt="Brasão PCSP" />
         <div style="font-size:13px;line-height:1.7;color:#000">
