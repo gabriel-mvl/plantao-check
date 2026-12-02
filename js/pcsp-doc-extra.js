@@ -83,7 +83,7 @@
     { id: 'medidas', label: 'Marque as medidas requeridas pela vítima', type: 'checks', options: MPU_MEDIDAS },
     { type: 'section', label: 'Assinatura' },
     { id: 'escrivao', label: 'Escrivão(ã) de Polícia', placeholder: 'Nome completo', prefill: 'perfilNome' },
-    { id: 'cargoEscrivao', label: 'Cargo', type: 'select', default: 'Escrivão de Polícia',
+    { id: 'cargoEscrivao', label: 'Cargo', type: 'select', default: 'Escrivão de Polícia', prefill: 'cargo',
       options: [{ value: 'Escrivão de Polícia', label: 'Escrivão de Polícia' }, { value: 'Escrivã de Polícia', label: 'Escrivã de Polícia' }] },
   );
 
@@ -149,7 +149,7 @@
       { type: 'section', label: 'Autoridade' },
       { id: 'delegado', label: 'Delegado(a) de Polícia', placeholder: 'Nome completo' },
       { id: 'escrivao', label: 'Escrivão(ã) de Polícia', placeholder: 'Nome completo', prefill: 'perfilNome' },
-      { id: 'cargoEscrivao', label: 'Cargo', type: 'select', default: 'Escrivão de Polícia',
+      { id: 'cargoEscrivao', label: 'Cargo', type: 'select', default: 'Escrivão de Polícia', prefill: 'cargo',
         options: [{ value: 'Escrivão de Polícia', label: 'Escrivão de Polícia' }, { value: 'Escrivã de Polícia', label: 'Escrivã de Polícia' }] },
       { type: 'section', label: 'Requerente' },
       { id: 'reqSexo', label: 'Sexo do(a) requerente', type: 'radio', options: ['Masculino', 'Feminino'], default: 'Masculino' },

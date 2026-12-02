@@ -5,7 +5,7 @@
    - Supabase (dados e login): nunca passa pelo cache.
    ============================================================ */
 
-const VERSION = 'v4.2.0';
+const VERSION = 'v4.3.0';
 const CACHE_STATIC = 'plantaocheck-static-' + VERSION;
 
 const BASE = self.location.pathname.replace(/sw\.js$/, '');

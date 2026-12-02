@@ -1,14 +1,18 @@
 /* ============================================================
-   PLANTÃO CHECK — Tela de login
-   Código por e-mail (Supabase Auth OTP) ou Google (OAuth/PKCE).
-   O código é gerado, enviado e conferido pelo servidor; o navegador
-   nunca tem acesso a ele.
+   PLANTÃO CHECK — Tela de acesso
+   - Entrar: e-mail institucional + senha.
+   - Primeiro acesso / Esqueci minha senha: código enviado por
+     e-mail (gerado e conferido pelo servidor) → criar nova senha.
+   - Um novo código só pode ser pedido a cada 3 minutos.
    ============================================================ */
 
 const DEFAULT_SUFFIX = '@policiacivil.sp.gov.br';
-const RESEND_WAIT_S = 60;
+const ESPERA_CODIGO_S = 180;
+const PENDENTE_KEY = 'pc_codigo_pendente'; // { email, modo, at }
 
 const $ = (id) => document.getElementById(id);
+const PANELS = ['loginPanel', 'codePanel', 'verifyPanel', 'passwordPanel'];
+let modo = 'primeiro'; // 'primeiro' | 'reset'
 
 function normalizeEmail(raw) {
   let v = String(raw || '').trim().toLowerCase();
@@ -30,48 +34,146 @@ function setBusy(btn, busy, label) {
   else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; }
 }
 
-function switchPanel(panelId) {
-  ['emailPanel', 'verifyPanel'].forEach(id => $(id)?.classList.toggle('hidden', id !== panelId));
-  if (panelId === 'emailPanel') { stopCountdown(); $('loginEmail')?.focus(); }
-  else $('otpCode')?.focus();
+function show(panelId) {
+  PANELS.forEach((id) => $(id)?.classList.toggle('hidden', id !== panelId));
+  PANELS.forEach((id) => hideMsg(id.replace('Panel', 'Msg')));
+  const focus = { loginPanel: 'loginEmail', codePanel: 'codeEmail', verifyPanel: 'otpCode', passwordPanel: 'novaSenha' }[panelId];
+  setTimeout(() => {
+    const el = $(focus);
+    if (!el) return;
+    if (panelId === 'loginPanel' && $('loginEmail').value) $('loginSenha').focus(); else el.focus();
+  }, 30);
 }
 
 function friendlyError(err) {
   const m = String(err?.message || err || '').toLowerCase();
-  if (m.includes('rate') || m.includes('seconds') || m.includes('security purposes'))
-    return 'Muitas tentativas. Aguarde um minuto e tente novamente.';
-  if (m.includes('expired') || m.includes('invalid') || m.includes('token'))
+  if (m.includes('invalid login credentials'))
+    return 'E-mail ou senha incorretos. Se é seu primeiro acesso, use “Primeiro acesso” para receber um código.';
+  if (m.includes('signups not allowed') || m.includes('user not found'))
+    return 'Não encontramos cadastro com este e-mail. Use “Primeiro acesso”.';
+  if (m.includes('rate') || m.includes('seconds') || m.includes('security purposes') || m.includes('too many'))
+    return 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.';
+  if (m.includes('expired') || m.includes('otp') || m.includes('token'))
     return 'Código inválido ou expirado. Confira o e-mail mais recente ou peça um novo código.';
+  if (m.includes('should be different') || m.includes('same_password'))
+    return 'A nova senha precisa ser diferente da anterior.';
+  if (m.includes('weak') || m.includes('pwned') || m.includes('password should'))
+    return 'Senha fraca. Use pelo menos 8 caracteres, com letras e números, e evite senhas comuns.';
+  if (m.includes('reauthentication') || m.includes('nonce'))
+    return 'Por segurança, saia e use “Esqueci minha senha” para trocar a senha.';
   if (m.includes('database error') || m.includes('institucion') || m.includes('gov.br'))
-    return 'O código por e-mail é só para endereços .gov.br. Para outros e-mails, use “Continuar com Google”.';
-  if (m.includes('signups not allowed')) return 'Cadastro de novos usuários desativado.';
-  if (m.includes('fetch') || m.includes('network')) return 'Sem conexão com o servidor. Verifique sua internet.';
-  return 'Não foi possível concluir o acesso. Tente novamente.';
+    return 'Acesso restrito a e-mails institucionais (.gov.br).';
+  if (m.includes('fetch') || m.includes('network') || m.includes('failed to'))
+    return 'Sem conexão com o servidor. Verifique sua internet.';
+  return 'Não foi possível concluir. Tente novamente.';
 }
 
-// ── PASSO 1: pedir código ─────────────────────────────────────
-async function requestCode(e) {
-  e?.preventDefault();
-  hideMsg('emailMsg');
-  const email = normalizeEmail($('loginEmail').value);
-  if (!Auth.emailPermitido(email)) {
-    return showMsg('emailMsg', 'Informe um e-mail institucional válido (.gov.br).');
-  }
-  const btn = $('btnRequestCode');
-  setBusy(btn, true, 'Enviando…');
-  const { error } = await Auth.sendCode(email).catch(err => ({ error: err }));
-  setBusy(btn, false);
-  if (error) return showMsg('emailMsg', friendlyError(error));
+// ── ESPERA ENTRE CÓDIGOS (vale para qualquer e-mail, inclusive após recarregar) ──
+function pendente() {
+  try { return JSON.parse(localStorage.getItem(PENDENTE_KEY) || 'null'); } catch (e) { return null; }
+}
+function segundosRestantes() {
+  const p = pendente();
+  return p ? Math.max(0, Math.ceil((p.at + ESPERA_CODIGO_S * 1000 - Date.now()) / 1000)) : 0;
+}
+const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+let _timer = null;
+function iniciarContagem() {
+  clearInterval(_timer);
+  const tick = () => {
+    const s = segundosRestantes();
+    $('resendTimer').textContent = fmt(s);
+    $('resendCountdown').classList.toggle('hidden', s <= 0);
+    $('btnResend').classList.toggle('hidden', s > 0);
+    if (s <= 0) clearInterval(_timer);
+  };
+  tick();
+  _timer = setInterval(tick, 1000);
+}
+
+// ── ENTRAR COM SENHA ──────────────────────────────────────────
+async function entrar(e) {
+  e?.preventDefault();
+  hideMsg('loginMsg');
+  const email = normalizeEmail($('loginEmail').value);
+  const senha = $('loginSenha').value;
+  if (!Auth.emailPermitido(email)) return showMsg('loginMsg', 'Informe um e-mail institucional válido (.gov.br).');
+  if (!senha) return showMsg('loginMsg', 'Informe sua senha.');
+  const btn = $('btnLogin');
+  setBusy(btn, true, 'Entrando…');
+  const { error } = await Auth.loginSenha(email, senha).catch((err) => ({ error: err }));
+  if (error) { setBusy(btn, false); return showMsg('loginMsg', friendlyError(error)); }
+  window.location.replace('app.html');
+}
+
+// ── PEDIR CÓDIGO ──────────────────────────────────────────────
+function abrirCodigo(novoModo) {
+  modo = novoModo;
+  const reset = modo === 'reset';
+  $('codeTitle').textContent = reset ? 'Redefinir senha' : 'Primeiro acesso';
+  $('codeLead').textContent = reset
+    ? 'Vamos enviar um código de verificação para o seu e-mail institucional. Em seguida você cria uma nova senha.'
+    : 'Vamos enviar um código de verificação para o seu e-mail institucional. Depois você cria a sua senha.';
+  $('codeEmail').value = $('loginEmail').value;
+  const p = pendente();
+  if (p && segundosRestantes() > 0) {
+    // ainda dentro da espera: volta ao código já enviado
+    modo = p.modo;
+    $('verifyEmailDisplay').textContent = p.email;
+    show('verifyPanel');
+    iniciarContagem();
+    showMsg('verifyMsg', `Já enviamos um código para ${p.email}. Um novo poderá ser pedido em ${fmt(segundosRestantes())}.`, 'info');
+    return;
+  }
+  show('codePanel');
+}
+
+async function enviarCodigo(email) {
+  const restante = segundosRestantes();
+  if (restante > 0) return { error: { message: `__espera__${restante}` } };
+  const r = await Auth.sendCode(email, modo === 'primeiro').catch((err) => ({ error: err }));
+  if (!r.error) localStorage.setItem(PENDENTE_KEY, JSON.stringify({ email, modo, at: Date.now() }));
+  return r;
+}
+
+async function pedirCodigo(e) {
+  e?.preventDefault();
+  hideMsg('codeMsg');
+  const email = normalizeEmail($('codeEmail').value);
+  if (!Auth.emailPermitido(email)) return showMsg('codeMsg', 'Informe um e-mail institucional válido (.gov.br).');
+  const btn = $('btnSendCode');
+  setBusy(btn, true, 'Enviando…');
+  const { error } = await enviarCodigo(email);
+  setBusy(btn, false);
+  if (error) {
+    const m = String(error.message || '');
+    if (m.startsWith('__espera__')) return showMsg('codeMsg', `Aguarde ${fmt(+m.slice(10))} para pedir um novo código.`);
+    return showMsg('codeMsg', friendlyError(error));
+  }
   $('verifyEmailDisplay').textContent = email;
   $('otpCode').value = '';
-  hideMsg('verifyMsg');
-  switchPanel('verifyPanel');
-  startCountdown();
+  show('verifyPanel');
+  iniciarContagem();
 }
 
-// ── PASSO 2: validar código ───────────────────────────────────
-async function verifyCode(e) {
+async function reenviar() {
+  const email = $('verifyEmailDisplay').textContent;
+  if (!email) return show('codePanel');
+  const btn = $('btnResend');
+  btn.disabled = true;
+  const { error } = await enviarCodigo(email);
+  btn.disabled = false;
+  if (error) {
+    const m = String(error.message || '');
+    return showMsg('verifyMsg', m.startsWith('__espera__') ? `Aguarde ${fmt(+m.slice(10))}.` : friendlyError(error));
+  }
+  showMsg('verifyMsg', 'Novo código enviado. Use sempre o código do e-mail mais recente.', 'success');
+  iniciarContagem();
+}
+
+// ── CONFERIR CÓDIGO ───────────────────────────────────────────
+async function conferirCodigo(e) {
   e?.preventDefault();
   hideMsg('verifyMsg');
   const token = $('otpCode').value.replace(/\D/g, '');
@@ -79,97 +181,107 @@ async function verifyCode(e) {
   const email = $('verifyEmailDisplay').textContent;
   const btn = $('btnVerify');
   setBusy(btn, true, 'Verificando…');
-  const { error } = await Auth.verifyCode(email, token).catch(err => ({ error: err }));
-  if (error) { setBusy(btn, false); return showMsg('verifyMsg', friendlyError(error)); }
+  const { error } = await Auth.verifyCode(email, token).catch((err) => ({ error: err }));
+  setBusy(btn, false);
+  if (error) return showMsg('verifyMsg', friendlyError(error));
+  localStorage.removeItem(PENDENTE_KEY);
+  const user = await Auth.user();
+  if (modo === 'reset' || !user?.senhaDefinida) return abrirSenha(user);
   window.location.replace('app.html');
 }
 
-async function resendCode() {
-  const email = $('verifyEmailDisplay').textContent;
-  if (!email) return switchPanel('emailPanel');
-  const btn = $('btnResend');
-  btn.disabled = true;
-  const { error } = await Auth.sendCode(email).catch(err => ({ error: err }));
-  btn.disabled = false;
-  if (error) return showMsg('verifyMsg', friendlyError(error));
-  showMsg('verifyMsg', 'Novo código enviado.', 'success');
-  startCountdown();
+// ── CRIAR / REDEFINIR SENHA ───────────────────────────────────
+function abrirSenha(user) {
+  const reset = modo === 'reset' || user?.senhaDefinida;
+  $('pwTitle').textContent = reset ? 'Defina uma nova senha' : 'Crie sua senha';
+  $('pwLead').textContent = reset
+    ? 'Escolha a nova senha para os próximos acessos.'
+    : 'Nos próximos acessos você vai entrar com o e-mail e esta senha.';
+  $('pwUser').value = user?.email || '';
+  $('novaSenha').value = '';
+  $('confirmaSenha').value = '';
+  show('passwordPanel');
+  hideMsg('pwMsg');
 }
 
-// ── CONTAGEM PARA REENVIO ─────────────────────────────────────
-let _timer = null;
-function startCountdown() {
-  clearInterval(_timer);
-  let remaining = RESEND_WAIT_S;
-  $('resendCountdown').classList.remove('hidden');
-  $('btnResend').classList.add('hidden');
-  const tick = () => {
-    const m = Math.floor(remaining / 60), s = remaining % 60;
-    $('resendTimer').textContent = `${m}:${String(s).padStart(2, '0')}`;
-    if (remaining-- <= 0) stopCountdown();
-  };
-  tick();
-  _timer = setInterval(tick, 1000);
-}
-function stopCountdown() {
-  clearInterval(_timer);
-  $('resendCountdown')?.classList.add('hidden');
-  $('btnResend')?.classList.remove('hidden');
+async function salvarSenha(e) {
+  e?.preventDefault();
+  hideMsg('pwMsg');
+  const a = $('novaSenha').value, b = $('confirmaSenha').value;
+  if (!Auth.senhaValida(a)) return showMsg('pwMsg', 'A senha precisa ter pelo menos 8 caracteres, com letras e números.');
+  if (a !== b) return showMsg('pwMsg', 'As senhas não conferem.');
+  const btn = $('btnSavePw');
+  setBusy(btn, true, 'Salvando…');
+  const { error } = await Auth.definirSenha(a).catch((err) => ({ error: err }));
+  if (error) { setBusy(btn, false); return showMsg('pwMsg', friendlyError(error)); }
+  window.location.replace('app.html');
 }
 
-// ── GOOGLE ────────────────────────────────────────────────────
-async function loginGoogle() {
-  hideMsg('emailMsg');
-  const btn = $('btnGoogle');
-  btn.disabled = true;
-  const { error } = await Auth.google().catch(err => ({ error: err }));
-  if (error) { btn.disabled = false; showMsg('emailMsg', friendlyError(error)); }
-}
-
-// ── SESSÃO EXISTENTE / RETORNO DO GOOGLE ──────────────────────
-async function checkExistingSession() {
-  const params = new URLSearchParams(window.location.search + '&' + window.location.hash.slice(1));
-  const oauthError = params.get('error_description') || params.get('error');
-  const hasCode = params.has('code');
-  if (hasCode) $('authLoading').classList.remove('hidden');
-
+// ── SESSÃO EXISTENTE ──────────────────────────────────────────
+async function verificarSessao() {
+  $('authLoading').classList.remove('hidden');
   try {
     const user = await Auth.user();
     if (user) {
       if (!Auth.acessoPermitido(user)) {
         await Auth.signOut();
-        showMsg('emailMsg', `O acesso por código é exclusivo para e-mails .gov.br. Use o botão do Google para entrar com ${user.email}.`);
+        showMsg('loginMsg', 'Acesso restrito a e-mails institucionais (.gov.br).');
+      } else if (!user.senhaDefinida) {
+        // validou o código mas ainda não criou a senha
+        $('authLoading').classList.add('hidden');
+        modo = 'primeiro';
+        abrirSenha(user);
+        return;
       } else {
         window.location.replace('app.html');
         return;
       }
     }
-  } catch (err) {
-    showMsg('emailMsg', friendlyError(err));
-  }
+  } catch (err) { /* sem sessão */ }
   $('authLoading').classList.add('hidden');
-  if (oauthError) showMsg('emailMsg', friendlyError(oauthError));
-  if (hasCode || oauthError) history.replaceState(null, '', window.location.pathname);
+  const p = pendente();
+  if (p && segundosRestantes() > 0) {
+    modo = p.modo;
+    $('verifyEmailDisplay').textContent = p.email;
+    show('verifyPanel');
+    iniciarContagem();
+  }
 }
 
 // ── INIT ──────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
   hydrateIcons();
-  $('emailForm').addEventListener('submit', requestCode);
-  $('verifyForm').addEventListener('submit', verifyCode);
-  $('btnGoogle').addEventListener('click', loginGoogle);
-  $('btnResend').addEventListener('click', resendCode);
-  $('btnBack').addEventListener('click', () => switchPanel('emailPanel'));
-  $('otpCode').addEventListener('input', (e) => {
-    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
+  $('loginForm').addEventListener('submit', entrar);
+  $('codeForm').addEventListener('submit', pedirCodigo);
+  $('verifyForm').addEventListener('submit', conferirCodigo);
+  $('passwordForm').addEventListener('submit', salvarSenha);
+  $('btnResend').addEventListener('click', reenviar);
+
+  document.addEventListener('click', (ev) => {
+    const go = ev.target.closest('[data-goto]');
+    if (go) {
+      const d = go.dataset.goto;
+      if (d === 'login') { clearInterval(_timer); show('loginPanel'); } else abrirCodigo(d);
+      return;
+    }
+    const tg = ev.target.closest('.pw-toggle');
+    if (tg) {
+      const input = $(tg.dataset.target);
+      const mostrar = input.type === 'password';
+      input.type = mostrar ? 'text' : 'password';
+      tg.innerHTML = icon(mostrar ? 'eye-off' : 'eye');
+      tg.setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha');
+    }
   });
-  $('loginEmail').addEventListener('input', (e) => {
+
+  $('otpCode').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10); });
+  document.querySelectorAll('#loginEmail, #codeEmail').forEach((inp) => inp.addEventListener('input', (e) => {
     const v = e.target.value.trim();
-    $('emailHint').textContent = v && !v.includes('@')
-      ? `Será usado: ${normalizeEmail(v)}`
-      : 'Digitando só o usuário, completamos com @policiacivil.sp.gov.br.';
-  });
-  checkExistingSession();
+    const hint = e.target.parentElement.querySelector('.email-hint');
+    if (hint) hint.textContent = v && !v.includes('@') ? `Será usado: ${normalizeEmail(v)}` : 'Digitando só o usuário, completamos com @policiacivil.sp.gov.br.';
+  }));
+
+  verificarSessao();
   setupInstallBanner();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 });

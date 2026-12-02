@@ -18,7 +18,7 @@ O PlantãoCheck é uma ferramenta prática para uso durante o plantão policial,
 |--------|-----------|
 | Hospedagem | GitHub Pages |
 | Frontend | HTML, CSS e JavaScript puro (sem frameworks nem build) |
-| Autenticação | Supabase Auth — código por e-mail (OTP) ou Google (OAuth/PKCE) |
+| Autenticação | Supabase Auth — e-mail institucional + senha; código por e-mail no primeiro acesso e na redefinição |
 | Autorização | Row Level Security no Postgres: cada usuário só acessa os próprios registros |
 | Banco de dados | Supabase (perfil/lotação, checklists em andamento e histórico, checklists personalizados) |
 | PWA | Service Worker + Web App Manifest, funciona offline |
@@ -29,14 +29,17 @@ O PlantãoCheck é uma ferramenta prática para uso durante o plantão policial,
 
 ## Autenticação e segurança
 
-- Login com **Google (qualquer conta)** ou por **código enviado a e-mail `.gov.br`** — regra verificada no servidor (gatilho em `auth.users`).
+- Acesso só com **e-mail `.gov.br`**, verificado no servidor (gatilho em `auth.users` e políticas RLS).
+- **Primeiro acesso:** código enviado por e-mail (pode levar alguns minutos; novo código só a cada 3 minutos) → o usuário cria a senha.
+- **Demais acessos:** e-mail + senha. **Esqueci minha senha:** código por e-mail → nova senha. A senha também pode ser trocada em Ajustes.
 - O código de acesso é gerado, enviado e conferido pelo Supabase; o navegador nunca o conhece.
 - Sessão gerenciada pelo Supabase (token renovado automaticamente); "Sair" encerra a sessão.
+- Nome, cargo e lotação ficam no perfil vinculado ao e-mail (tabela `perfis`) e são pedidos no primeiro acesso.
 - Todas as tabelas com RLS; a chave publicável do repositório não dá acesso a dados sem login.
 - Texto digitado é escapado antes de ser inserido no HTML de documentos, modelos e listas.
 - No primeiro acesso o usuário informa **departamento e unidade**; a lotação fica na tabela `perfis`, pode ser alterada em **Ajustes** e preenche automaticamente o cabeçalho dos documentos e o campo "Delegacia" dos e-mails.
 
-Configuração do Supabase (SQL, e-mail, Google, URLs): **[docs/CONFIGURACAO-SUPABASE.md](docs/CONFIGURACAO-SUPABASE.md)**.
+Configuração do Supabase (SQL, e-mail, senha, URLs): **[docs/CONFIGURACAO-SUPABASE.md](docs/CONFIGURACAO-SUPABASE.md)**.
 
 ---
 
@@ -44,7 +47,7 @@ Configuração do Supabase (SQL, e-mail, Google, URLs): **[docs/CONFIGURACAO-SUP
 
 ```
 plantao-check/
-├── index.html              # Login (código por e-mail ou Google)
+├── index.html              # Acesso: senha, primeiro acesso e redefinição por código
 ├── app.html                # App (rotas por hash: #/checklists, #/ajustes…)
 ├── pre-atendimento.html    # Formulário de pré-atendimento
 ├── sobre.html              # Sobre o projeto
@@ -160,7 +163,7 @@ Links diretos para sistemas policiais, exibidos inline na home e na sidebar:
 
 ## Configuração de Infraestrutura
 
-- **Supabase:** autenticação (e-mail OTP + Google), banco e RLS — passo a passo em [docs/CONFIGURACAO-SUPABASE.md](docs/CONFIGURACAO-SUPABASE.md).
+- **Supabase:** autenticação (código por e-mail + senha), banco e RLS — passo a passo em [docs/CONFIGURACAO-SUPABASE.md](docs/CONFIGURACAO-SUPABASE.md).
 - **Brevo:** usado como servidor SMTP do Supabase para envio dos códigos.
 - O antigo Cloudflare Worker `plantaocheck-email` não é mais utilizado e deve ser desativado.
 

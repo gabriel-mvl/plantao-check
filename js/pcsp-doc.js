@@ -276,7 +276,7 @@ const PCDoc = (() => {
         return `
           <div class="modal-form-group">
             <label for="pcdoc_${c.id}">${_esc(c.label)}${opc}</label>
-            <select id="pcdoc_${c.id}">
+            <select id="pcdoc_${c.id}"${c.prefill ? ` data-prefill="${_esc(c.prefill)}"` : ''}>
               ${c.default ? '' : '<option value="">Selecione...</option>'}
               ${opts}
             </select>

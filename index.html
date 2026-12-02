@@ -27,51 +27,94 @@
         <span class="brand-name">PlantãoCheck</span>
       </div>
 
-      <!-- PASSO 1 -->
-      <section id="emailPanel" aria-labelledby="authTitle">
-        <h1 class="auth-title" id="authTitle">Entrar</h1>
-        <p class="auth-lead">Entre com sua conta Google ou receba um código no e-mail institucional.</p>
-
-        <button type="button" class="btn btn-outline btn-block btn-lg" id="btnGoogle">
-          <svg class="google-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.2-.1-2.3-.4-3.5z"/></svg>
-          Continuar com Google
-        </button>
-
-        <div class="divider"><span>ou receba um código no e-mail .gov.br</span></div>
-
-        <form id="emailForm" novalidate>
+      <!-- ENTRAR COM SENHA -->
+      <section id="loginPanel" aria-labelledby="loginTitle">
+        <h1 class="auth-title" id="loginTitle">Entrar</h1>
+        <p class="auth-lead">Use seu e-mail institucional (<strong>.gov.br</strong>) e sua senha.</p>
+        <form id="loginForm" novalidate>
           <div class="field">
             <label for="loginEmail">E-mail institucional</label>
             <input type="text" id="loginEmail" name="email" inputmode="email"
                    autocomplete="username" autocapitalize="off" spellcheck="false"
                    placeholder="nome.sobrenome@policiacivil.sp.gov.br" />
-            <p class="field-hint" id="emailHint">Digitando só o usuário, completamos com @policiacivil.sp.gov.br.</p>
+            <p class="field-hint email-hint">Digitando só o usuário, completamos com @policiacivil.sp.gov.br.</p>
           </div>
-          <div id="emailMsg" class="auth-msg hidden" role="alert"></div>
-          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnRequestCode">Enviar código</button>
+          <div class="field">
+            <label for="loginSenha">Senha</label>
+            <div class="pw-wrap">
+              <input type="password" id="loginSenha" name="password" autocomplete="current-password" />
+              <button type="button" class="icon-btn pw-toggle" data-target="loginSenha" aria-label="Mostrar senha"><i data-icon="eye"></i></button>
+            </div>
+          </div>
+          <div id="loginMsg" class="auth-msg hidden" role="alert"></div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnLogin">Entrar</button>
+        </form>
+        <div class="auth-links">
+          <button type="button" class="btn-link" data-goto="primeiro">Primeiro acesso</button>
+          <button type="button" class="btn-link" data-goto="reset">Esqueci minha senha</button>
+        </div>
+      </section>
+
+      <!-- PEDIR CÓDIGO (primeiro acesso ou redefinição) -->
+      <section id="codePanel" class="hidden" aria-labelledby="codeTitle">
+        <button type="button" class="btn-link back-link" data-goto="login"><i data-icon="arrow-left"></i> Voltar</button>
+        <h1 class="auth-title" id="codeTitle">Primeiro acesso</h1>
+        <p class="auth-lead" id="codeLead">Vamos enviar um código de verificação para o seu e-mail institucional. Depois você cria a sua senha.</p>
+        <form id="codeForm" novalidate>
+          <div class="field">
+            <label for="codeEmail">E-mail institucional</label>
+            <input type="text" id="codeEmail" inputmode="email" autocomplete="username"
+                   autocapitalize="off" spellcheck="false" placeholder="nome.sobrenome@policiacivil.sp.gov.br" />
+            <p class="field-hint email-hint">Digitando só o usuário, completamos com @policiacivil.sp.gov.br.</p>
+          </div>
+          <div class="callout"><i data-icon="clock"></i><span>O e-mail pode levar alguns minutos para chegar. Confira também a caixa de spam ou lixo eletrônico. Um novo código só pode ser pedido a cada 3 minutos.</span></div>
+          <div id="codeMsg" class="auth-msg hidden" role="alert" style="margin-top:1rem"></div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnSendCode" style="margin-top:1rem">Enviar código</button>
         </form>
       </section>
 
-      <!-- PASSO 2 -->
+      <!-- DIGITAR CÓDIGO -->
       <section id="verifyPanel" class="hidden" aria-labelledby="verifyTitle">
-        <button type="button" class="btn-link back-link" id="btnBack"><i data-icon="arrow-left"></i> Trocar e-mail</button>
+        <button type="button" class="btn-link back-link" data-goto="login"><i data-icon="arrow-left"></i> Voltar</button>
         <h1 class="auth-title" id="verifyTitle">Confira seu e-mail</h1>
-        <p class="auth-lead">Enviamos um código para <strong id="verifyEmailDisplay"></strong>. Ele expira em alguns minutos.</p>
-
-        <form id="verifyForm" novalidate>
+        <p class="auth-lead">Enviamos um código para <strong id="verifyEmailDisplay"></strong>.</p>
+        <div class="callout"><i data-icon="clock"></i><span>O código pode demorar alguns minutos para chegar. Confira também a caixa de spam. Não feche esta página.</span></div>
+        <form id="verifyForm" novalidate style="margin-top:1rem">
           <div class="field">
-            <label for="otpCode">Código de acesso</label>
+            <label for="otpCode">Código de verificação</label>
             <input type="text" id="otpCode" class="otp-input" inputmode="numeric"
                    autocomplete="one-time-code" maxlength="10" placeholder="000000" />
           </div>
           <div id="verifyMsg" class="auth-msg hidden" role="alert"></div>
-          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnVerify">Entrar</button>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnVerify">Continuar</button>
         </form>
-
         <p class="resend">
-          <span id="resendCountdown">Reenviar código em <strong id="resendTimer">1:00</strong></span>
-          <button type="button" class="btn-link hidden" id="btnResend">Reenviar código</button>
+          <span id="resendCountdown">Você poderá pedir um novo código em <strong id="resendTimer">3:00</strong></span>
+          <button type="button" class="btn-link hidden" id="btnResend">Enviar novo código</button>
         </p>
+      </section>
+
+      <!-- CRIAR / REDEFINIR SENHA -->
+      <section id="passwordPanel" class="hidden" aria-labelledby="pwTitle">
+        <h1 class="auth-title" id="pwTitle">Crie sua senha</h1>
+        <p class="auth-lead" id="pwLead">Nos próximos acessos você vai entrar com o e-mail e esta senha.</p>
+        <form id="passwordForm" novalidate>
+          <input type="text" id="pwUser" autocomplete="username" class="sr-only" tabindex="-1" aria-hidden="true" />
+          <div class="field">
+            <label for="novaSenha">Nova senha</label>
+            <div class="pw-wrap">
+              <input type="password" id="novaSenha" autocomplete="new-password" aria-describedby="pwRules" />
+              <button type="button" class="icon-btn pw-toggle" data-target="novaSenha" aria-label="Mostrar senha"><i data-icon="eye"></i></button>
+            </div>
+            <p class="field-hint" id="pwRules">Mínimo de 8 caracteres, com letras e números.</p>
+          </div>
+          <div class="field">
+            <label for="confirmaSenha">Confirme a senha</label>
+            <input type="password" id="confirmaSenha" autocomplete="new-password" />
+          </div>
+          <div id="pwMsg" class="auth-msg hidden" role="alert"></div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnSavePw">Salvar senha e entrar</button>
+        </form>
       </section>
 
       <div id="authLoading" class="auth-loading hidden" aria-live="polite">
@@ -79,7 +122,7 @@
       </div>
 
       <footer class="auth-footer">
-        <p>Ferramenta de apoio operacional independente, <strong>sem vínculo institucional</strong> com a Polícia Civil do Estado de São Paulo. Checklists em andamento e o perfil ficam vinculados à sua conta, protegidos por controle de acesso individual.</p>
+        <p>Ferramenta de apoio operacional independente, <strong>sem vínculo institucional</strong> com a Polícia Civil do Estado de São Paulo. Perfil, lotação e checklists ficam vinculados ao seu e-mail, protegidos por controle de acesso individual.</p>
         <p><a href="sobre.html">Sobre o PlantãoCheck</a></p>
       </footer>
     </div>

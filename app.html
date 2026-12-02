@@ -180,13 +180,17 @@
   <div class="onboarding hidden" id="onboarding" role="dialog" aria-modal="true" aria-labelledby="onbTitle">
     <div class="onboarding-panel">
       <div class="brand"><span class="brand-mark"><i data-icon="list-checks"></i></span><span class="brand-name">PlantãoCheck</span></div>
-      <p class="step">Primeiro acesso</p>
-      <h1 id="onbTitle">Onde você trabalha?</h1>
-      <p>Sua lotação preenche automaticamente o cabeçalho dos documentos e os campos de delegacia. Você pode alterar depois em Ajustes.</p>
+      <p class="step">Cadastro</p>
+      <h1 id="onbTitle">Seus dados funcionais</h1>
+      <p>Nome, cargo e lotação ficam vinculados ao seu e-mail e preenchem automaticamente os documentos. Você pode alterar depois em Ajustes.</p>
       <form id="onbForm" novalidate>
         <div class="field">
-          <label for="onbNome">Seu nome</label>
+          <label for="onbNome">Nome completo</label>
           <input type="text" id="onbNome" autocomplete="name" placeholder="Como aparece nos documentos" />
+        </div>
+        <div class="field">
+          <label for="onbCargo">Cargo</label>
+          <select id="onbCargo"></select>
         </div>
         <div id="onbUnitPicker"></div>
         <div id="onbMsg" class="auth-msg error hidden" role="alert"></div>

@@ -135,6 +135,20 @@ function renderUser() {
   $('unitChipText').textContent = S.profile?.unidade_nome || 'Definir lotação';
 }
 
+const CARGOS = [
+  'Delegado de Polícia', 'Delegada de Polícia',
+  'Escrivão de Polícia', 'Escrivã de Polícia',
+  'Investigador de Polícia', 'Investigadora de Polícia',
+  'Agente Policial', 'Agente de Telecomunicações Policial',
+  'Papiloscopista Policial', 'Auxiliar de Papiloscopista Policial',
+  'Outro',
+];
+function cargoOptions(atual) {
+  return `<option value="">Selecione…</option>` +
+    CARGOS.map((c) => `<option value="${esc(c)}"${c === atual ? ' selected' : ''}>${esc(c)}</option>`).join('');
+}
+function perfilCompleto(p) { return !!(p && p.nome && p.cargo && p.departamento && p.unidade_nome); }
+
 function profileUnit() {
   const p = S.profile;
   if (!p || typeof PCSP_UNITS === 'undefined') return null;
@@ -243,19 +257,23 @@ function showOnboarding() {
   const ob = $('onboarding');
   ob.classList.remove('hidden');
   $('onbNome').value = S.profile?.nome || S.user.name || '';
+  $('onbCargo').innerHTML = cargoOptions(S.profile?.cargo);
   const picker = mountUnitPicker($('onbUnitPicker'), S.profile);
   $('onbForm').onsubmit = async (e) => {
     e.preventDefault();
     const unit = picker.value();
     const msg = $('onbMsg');
-    if (!unit) { msg.textContent = 'Selecione o departamento e a unidade.'; msg.classList.remove('hidden'); picker.focus(); return; }
+    const erro = (t, el) => { msg.textContent = t; msg.classList.remove('hidden'); el?.focus(); };
+    if (!$('onbNome').value.trim()) return erro('Informe seu nome completo.', $('onbNome'));
+    if (!$('onbCargo').value) return erro('Selecione o cargo.', $('onbCargo'));
+    if (!unit) return erro('Selecione o departamento e a unidade.', null) || picker.focus();
     msg.classList.add('hidden');
     const btn = $('onbSubmit');
     btn.disabled = true; btn.textContent = 'Salvando…';
     try {
-      await saveProfile({ nome: $('onbNome').value.trim() || null, ...unit });
+      await saveProfile({ nome: $('onbNome').value.trim(), cargo: $('onbCargo').value, ...unit });
       ob.classList.add('hidden');
-      showToast('Lotação salva');
+      showToast('Cadastro salvo');
       route();
     } catch (err) {
       msg.textContent = 'Não foi possível salvar. Verifique a conexão e tente novamente.';
@@ -1365,13 +1383,12 @@ function renderBopmView(q) {
 function renderAjustes() {
   setTitle('Ajustes');
   const pref = getThemePref();
-  const provider = S.user.provider === 'google' ? 'Google' : 'código por e-mail';
   view(`
     <div class="page-narrow">
       <header class="page-head"><h1>Ajustes</h1></header>
 
       <section class="card">
-        <div class="card-head"><div><h2>Perfil e lotação</h2><p>A lotação preenche o cabeçalho dos documentos e o campo “Delegacia” dos e-mails.</p></div></div>
+        <div class="card-head"><div><h2>Perfil e lotação</h2><p>Vinculados ao seu e-mail. Preenchem o cabeçalho dos documentos, o nome e o cargo do(a) escrivão(ã) e o campo “Delegacia” dos e-mails.</p></div></div>
         <form class="card-body" id="profileForm" novalidate>
           <div class="field">
             <label for="pfNome">Nome</label>
@@ -1380,11 +1397,28 @@ function renderAjustes() {
           <div class="field">
             <label for="pfEmail">E-mail</label>
             <input type="text" id="pfEmail" value="${esc(S.user.email)}" readonly aria-describedby="pfEmailHint" />
-            <p class="field-hint" id="pfEmailHint">Acesso via ${esc(provider)}.</p>
+            <p class="field-hint" id="pfEmailHint">É o seu login. Não pode ser alterado.</p>
+          </div>
+          <div class="field">
+            <label for="pfCargo">Cargo</label>
+            <select id="pfCargo">${cargoOptions(S.profile?.cargo)}</select>
           </div>
           <div id="pfUnitPicker"></div>
           <div id="pfMsg" class="auth-msg hidden" role="alert"></div>
           <button type="submit" class="btn btn-primary" id="pfSave">Salvar alterações</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><div><h2>Senha</h2><p>Use pelo menos 8 caracteres, com letras e números.</p></div></div>
+        <form class="card-body" id="senhaForm" novalidate>
+          <input type="text" autocomplete="username" value="${esc(S.user.email)}" class="sr-only" tabindex="-1" aria-hidden="true" readonly />
+          <div class="form-grid">
+            <div class="field"><label for="pfSenha">Nova senha</label><input type="password" id="pfSenha" autocomplete="new-password" /></div>
+            <div class="field"><label for="pfSenha2">Confirme a nova senha</label><input type="password" id="pfSenha2" autocomplete="new-password" /></div>
+          </div>
+          <div id="senhaMsg" class="auth-msg hidden" role="alert"></div>
+          <button type="submit" class="btn btn-secondary" id="pfSenhaSave">${icon('key-round', 'sm')}Alterar senha</button>
         </form>
       </section>
 
@@ -1422,11 +1456,14 @@ function renderAjustes() {
     e.preventDefault();
     const unit = picker.value();
     const msg = $('pfMsg');
-    if (!unit) { msg.className = 'auth-msg error'; msg.textContent = 'Selecione o departamento e a unidade.'; return; }
+    const falha = (t) => { msg.className = 'auth-msg error'; msg.textContent = t; };
+    if (!$('pfNome').value.trim()) return falha('Informe seu nome completo.');
+    if (!$('pfCargo').value) return falha('Selecione o cargo.');
+    if (!unit) return falha('Selecione o departamento e a unidade.');
     const btn = $('pfSave');
     btn.disabled = true;
     try {
-      await saveProfile({ nome: $('pfNome').value.trim() || null, ...unit });
+      await saveProfile({ nome: $('pfNome').value.trim(), cargo: $('pfCargo').value, ...unit });
       msg.className = 'auth-msg success'; msg.textContent = 'Alterações salvas.';
       setSync('ok');
     } catch (err) {
@@ -1435,6 +1472,28 @@ function renderAjustes() {
     } finally {
       btn.disabled = false;
     }
+  });
+
+  $('senhaForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('senhaMsg');
+    const a = $('pfSenha').value, b = $('pfSenha2').value;
+    const falha = (t) => { msg.className = 'auth-msg error'; msg.textContent = t; };
+    if (!Auth.senhaValida(a)) return falha('A senha precisa ter pelo menos 8 caracteres, com letras e números.');
+    if (a !== b) return falha('As senhas não conferem.');
+    const btn = $('pfSenhaSave');
+    btn.disabled = true;
+    const { error } = await Auth.definirSenha(a).catch((err) => ({ error: err }));
+    btn.disabled = false;
+    if (error) {
+      const m = String(error.message || '').toLowerCase();
+      return falha(m.includes('different') ? 'A nova senha precisa ser diferente da atual.'
+        : m.includes('reauth') || m.includes('nonce') ? 'Por segurança, saia e use “Esqueci minha senha” na tela de entrada.'
+        : m.includes('weak') || m.includes('pwned') ? 'Senha fraca. Escolha outra.'
+        : 'Não foi possível alterar a senha. Verifique a conexão.');
+    }
+    $('pfSenha').value = ''; $('pfSenha2').value = '';
+    msg.className = 'auth-msg success'; msg.textContent = 'Senha alterada.';
   });
 }
 
@@ -1458,6 +1517,11 @@ function applyDocDefaults() {
   const p = S.profile;
   const pre = { perfilNome: p?.nome || S.user?.name || '', unidadeNome: p?.unidade_nome || '' };
   document.querySelectorAll('#pcdocModalBody [data-prefill]').forEach((el) => {
+    if (el.tagName === 'SELECT') {
+      // cargo do perfil, quando for uma das opções do campo (ex.: Escrivão/Escrivã)
+      if (el.dataset.prefill === 'cargo' && p?.cargo && [...el.options].some((o) => o.value === p.cargo)) el.value = p.cargo;
+      return;
+    }
     if (!el.value && pre[el.dataset.prefill]) el.value = pre[el.dataset.prefill];
   });
   const dept = $('pcdocDept');
@@ -1716,6 +1780,8 @@ async function boot() {
   try { user = await Auth.user(); } catch (e) { user = null; }
   if (!user) { location.replace('index.html'); return; }
   if (!Auth.acessoPermitido(user)) { await Auth.signOut(); location.replace('index.html'); return; }
+  // validou o código mas ainda não criou a senha: volta para a tela de criação
+  if (!user.senhaDefinida) { location.replace('index.html'); return; }
   S.user = user;
 
   migrateLegacyStorage();
@@ -1740,7 +1806,7 @@ async function boot() {
   hideSplash();
   syncDirty();
 
-  if (!S.profile && profileRes.status === 'fulfilled') showOnboarding();
+  if (!perfilCompleto(S.profile) && profileRes.status === 'fulfilled') showOnboarding();
 
   sb.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT') location.replace('index.html');
