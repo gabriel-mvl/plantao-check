@@ -111,7 +111,7 @@ Documentos gerados com cabeçalho oficial PCSP (brasão + unidade selecionada), 
 |-----------|------------------|
 | **Autorização de Coleta de Sangue** | Dados do condutor, CPF, data |
 | **Autorização de Extração de Celular** | Qualidade (indiciado/investigado/parte), dados do aparelho, endereço via CEP |
-| **Termo de Pedido de MPU** | Vítima, autor, questionário de 18 perguntas e medidas protetivas requeridas |
+| **Termo de Pedido de MPU** | Vítima, autor, questionário de 18 perguntas e medidas protetivas requeridas. Pode ser gerado a partir do FONAR: as perguntas equivalentes (2, 4, 5, 8, 9, 11, 13 e 17), o BO, os nomes e a unidade vêm preenchidos, e o que falta fica destacado em vermelho claro |
 | **Liberação de Corpo Necropsiado** | Termo de declarações + autorização (Portarias DGP-10 e 13/93) no layout do modelo; autorização em uma folha, com brasão em marca d'água; endereço pelo CEP |
 | **Autorização de Entrada em Residência** | Declarante, endereço, policial responsável (opcional) |
 | **FONAR** | Formulário Nacional de Avaliação de Risco (modelo SSP 97/20): identificação, blocos I a IV (perguntas 1 a 27, com 7.a/7.b e 16.a–c), preenchimento pelo profissional e Parte II. Em branco para a vítima ou preenchido no sistema |

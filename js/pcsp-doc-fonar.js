@@ -245,9 +245,14 @@ PCDoc._fonarRenderStep2 = function () {
     ${ident}
     ${perguntas}
     <div id="pcdocOutput" class="hidden">
+      ${prof ? `<div class="callout fonar-mpu" style="margin:.5rem 0 1rem">${typeof icon === 'function' ? icon('shield-check') : ''}
+        <span><strong>Termo de pedido de MPU</strong><br>Várias perguntas do termo já foram respondidas neste FONAR. Gere o termo com essas respostas e complete o que faltar.
+        <br><button type="button" class="btn btn-primary btn-sm" style="margin-top:.6rem" onclick="PCDoc.abrirMPUdoFONAR()">Gerar termo de pedido de MPU</button></span>
+      </div>` : ''}
       <div class="email-output-label">Documento gerado</div>
       <div id="pcdocPreview" style="padding:.9rem;font-size:.8rem;line-height:1.6"></div>
       ${PCDoc._outputButtons()}
+
     </div>`;
 };
 
@@ -325,9 +330,164 @@ PCDoc._gerarFonarFinal = function () {
   const html = PCDoc._docHtml(u, PCSP_DOCS.fonar.tituloDocumento, bo + h);
   PCDoc._lastHtml = html;
   PCDoc._lastDoc = PCSP_DOCS.fonar;
+  PCDoc._fonarParaMPU = prof ? PCDoc._fonarMapearMPU(u) : null;
 
   const prev = document.getElementById('pcdocPreview');
   const out = document.getElementById('pcdocOutput');
   if (prev) prev.innerHTML = html;
   if (out) { out.classList.remove('hidden'); setTimeout(() => out.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
+};
+
+
+// ══════════════════════════════════════════════════════════════
+// FONAR → TERMO DE PEDIDO DE MPU
+// Perguntas equivalentes:
+//   MPU 2  (filho fruto da relação)          ← FONAR 16.a + 16.b
+//   MPU 4  (comunicação de fatos anteriores) ← FONAR 7.a + 7.b
+//   MPU 5  (pensou em separar-se)            ← FONAR 15
+//   MPU 8  (condições econômicas)            ← FONAR 26
+//   MPU 9  (álcool ou drogas)                ← FONAR 9
+//   MPU 11 (ainda vivem juntos)              ← FONAR Parte II (reside com o agressor)
+//   MPU 13 (a quem pertence a casa)          ← FONAR 25
+//   MPU 17 (risco de vida/integridade)       ← FONAR 1 + 13
+// Também: nº do BO, nomes da vítima e do autor e a unidade.
+// ══════════════════════════════════════════════════════════════
+PCDoc._fonarPergunta = function (n) {
+  for (const b of FONAR_BLOCOS) for (const p of b.perguntas) if (p.n === n) return p;
+  return null;
+};
+
+PCDoc._fonarMapearMPU = function (u) {
+  const raw = (id) => (document.getElementById(id)?.value || '').trim();
+  const marc = (n) => Array.from(document.querySelectorAll(`input[name="fonar_${PCDoc._fonarQid(n)}"]:checked`)).map((e) => +e.value);
+  const spec = (n, i) => raw(`fonar_${PCDoc._fonarQid(n)}_spec${i}`);
+  const juntar = (arr) => (arr.length < 2 ? arr[0] || '' : arr.slice(0, -1).join(', ') + ' e ' + arr[arr.length - 1]);
+  const c = {};
+
+  c.boletim = raw('fonar_boletim');
+  c.vitNome = raw('fonar_nomeVitima');
+  c.autNome = raw('fonar_nomeAgressor');
+
+  // 2. Há filho, fruto da relação?  ← 16.a + 16.b
+  const f = marc('16.a');
+  const faixas = marc('16.b').map((i) => PCDoc._fonarPergunta('16.b').o[i]);
+  const faixaTxt = faixas.length ? `, na faixa etária de ${juntar(faixas)}` : '';
+  const qtd = (i, sing, plur) => { const q = spec('16.a', i); return q ? `${q} ${/^0*1$/.test(q) ? sing : plur}` : plur; };
+  if (f.includes(0) && f.includes(1)) c.q2 = `Sim. A vítima possui ${qtd(0, 'filho', 'filhos')} com o ofensor e ${qtd(1, 'filho', 'filhos')} de outro relacionamento${faixaTxt}`;
+  else if (f.includes(0)) c.q2 = `Sim. A vítima possui ${qtd(0, 'filho', 'filhos')} com o ofensor${faixaTxt}`;
+  else if (f.includes(1)) c.q2 = `Não. A vítima possui ${qtd(1, 'filho', 'filhos')} de outro relacionamento${faixaTxt}`;
+  else if (f.includes(2)) c.q2 = 'Não. A vítima não possui filhos';
+
+  // 4. Comunicação de fatos anteriores?  ← 7.a (+ 7.b)
+  const r7a = marc('7.a'), r7b = marc('7.b');
+  if (r7a.includes(0)) c.q4 = 'Sim. A vítima informou já ter registrado ocorrência ou pedido medida protetiva contra o ofensor' + (r7b.includes(0) ? ', que já descumpriu medida protetiva anteriormente' : '');
+  else if (r7a.includes(1)) c.q4 = 'Não';
+
+  // 5. Já pensou em separar-se?  ← 15
+  const r15 = marc('15');
+  if (r15.includes(0)) c.q5 = 'Sim. A vítima se separou recentemente do ofensor, ou tentou ou manifestou intenção de se separar';
+  else if (r15.includes(1)) c.q5 = 'Não';
+
+  // 8. Condições econômicas?  ← 26
+  const r26 = marc('26');
+  if (r26.includes(0)) c.q8 = 'Não. A vítima se declarou dependente financeiramente do ofensor';
+  else if (r26.includes(1)) c.q8 = 'Aparentemente possui condições econômicas de suportar a separação, uma vez que declarou não ser dependente financeiramente do ofensor';
+
+  // 9. Álcool ou drogas?  ← 9
+  const r9 = marc('9');
+  const usos = [[0, 'álcool'], [1, 'drogas'], [2, 'medicamentos']].filter(([i]) => r9.includes(i)).map(([, t]) => t);
+  if (usos.length) c.q9 = `Sim. A vítima informou uso abusivo de ${juntar(usos)}`;
+  else if (r9.includes(3)) c.q9 = 'Não';
+  else if (r9.includes(4)) c.q9 = 'A vítima não soube informar';
+
+  // 11. As partes ainda estão vivendo juntas?  ← Parte II (reside com o agressor)
+  const p5 = raw('fonar_p4');
+  if (p5) c.q11 = p5;
+
+  // 13. A quem pertence a casa?  ← 25
+  const r25 = marc('25');
+  if (r25.includes(0)) c.q13 = 'Imóvel próprio';
+  else if (r25.includes(1)) c.q13 = 'Imóvel alugado';
+  else if (r25.includes(2)) c.q13 = 'Imóvel cedido' + (spec('25', 2) ? ` por ${spec('25', 2)}` : '');
+
+  // 17. Risco de vida ou à integridade física?  ← 1 (+ 13)
+  const r1 = marc('1'), r13 = marc('13');
+  const meios = [];
+  if (r1.includes(0)) meios.push('utilizando arma de fogo');
+  if (r1.includes(1)) meios.push('utilizando faca');
+  if (r1.includes(2)) meios.push('de outra forma' + (spec('1', 2) ? ` (${spec('1', 2).toLowerCase()})` : ''));
+  const arma = [];
+  if (r13.includes(0)) arma.push('já usou arma de fogo contra a vítima');
+  if (r13.includes(1)) arma.push('já ameaçou usar arma de fogo');
+  if (r13.includes(2)) arma.push('tem fácil acesso a arma de fogo');
+  if (meios.length || arma.length) {
+    const partes = [];
+    if (meios.length) partes.push(`o ofensor já ameaçou a vítima ou familiar ${juntar(meios)}`);
+    if (arma.length) partes.push(`${meios.length ? 'e ' : 'o ofensor '}${juntar(arma)}`);
+    c.q17 = 'Sim. Segundo a vítima, ' + partes.join(' ');
+  }
+
+  Object.keys(c).forEach((k) => { if (!c[k]) delete c[k]; });
+  return { campos: c, unidade: u ? { dept_raw: u.dept_raw, nome: u.nome, div: u.div || '' } : null };
+};
+
+PCDoc.abrirMPUdoFONAR = function () {
+  const dados = PCDoc._fonarParaMPU;
+  if (!dados) { if (typeof showToast === 'function') showToast('Gere o FONAR antes.'); return; }
+  PCDoc.close();
+  PCDoc.open('termoMPU');
+
+  // mesma unidade escolhida no FONAR
+  const un = dados.unidade, dept = document.getElementById('pcdocDept');
+  if (un && dept) {
+    dept.value = un.dept_raw;
+    PCDoc._onDeptChange();
+    const idx = (PCDoc._unitListRef || []).findIndex((x) => x.nome === un.nome && (x.div || '') === un.div);
+    if (idx >= 0) document.getElementById('pcdocUnit').value = String(idx);
+  }
+
+  let n = 0;
+  Object.entries(dados.campos).forEach(([id, v]) => {
+    const el = document.getElementById('pcdoc_' + id);
+    if (el) { el.value = v; el.classList.add('campo-fonar'); n++; }
+  });
+
+  const body = document.getElementById('pcdocModalBody');
+  const aviso = document.createElement('div');
+  aviso.className = 'callout fonar-banner';
+  aviso.innerHTML = (typeof icon === 'function' ? icon('info') : '') +
+    `<span><strong>${n} ${n === 1 ? 'campo preenchido' : 'campos preenchidos'} a partir do FONAR.</strong> Confira as respostas. ` +
+    `<span class="pendentes-txt"></span></span>`;
+  body.insertBefore(aviso, body.firstChild);
+  PCDoc._marcarPendentes(aviso.querySelector('.pendentes-txt'));
+  body.scrollTop = 0;
+};
+
+// Destaca em vermelho claro os campos ainda vazios (some ao preencher)
+PCDoc._marcarPendentes = function (contador) {
+  const body = document.getElementById('pcdocModalBody');
+  const campos = Array.from(body.querySelectorAll('input[type="text"], textarea, select'))
+    .filter((el) => !el.closest('.hidden') && el.id !== 'pcdocDept');
+  const grupo = body.querySelector('input[name="pcdoc_medidas"]')?.closest('fieldset');
+  const atualizar = () => {
+    let falta = 0;
+    campos.forEach((el) => {
+      const vazio = !String(el.value || '').trim();
+      el.classList.toggle('campo-pendente', vazio);
+      if (vazio) falta++;
+    });
+    if (grupo) {
+      const nenhuma = !grupo.querySelector('input:checked');
+      grupo.classList.toggle('grupo-pendente', nenhuma);
+      if (nenhuma) falta++;
+    }
+    if (contador) {
+      contador.textContent = falta
+        ? `Faltam ${falta} ${falta === 1 ? 'item' : 'itens'}, destacados em vermelho.`
+        : 'Todos os campos foram preenchidos.';
+    }
+  };
+  campos.forEach((el) => { el.addEventListener('input', atualizar); el.addEventListener('change', atualizar); });
+  if (grupo) grupo.addEventListener('change', atualizar);
+  atualizar();
 };

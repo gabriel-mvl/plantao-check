@@ -1028,3 +1028,10 @@ button.list-item:hover, a.list-item:hover { background: var(--bg-hover); }
 .pw-wrap .pw-toggle { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); }
 .auth-links { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-top: 1rem; }
 .auth-page .callout { font-size: .8125rem; }
+
+/* ── Campos pendentes (fluxo FONAR → termo de MPU) ──────────── */
+.campo-pendente { background: var(--danger-bg) !important; border-color: var(--danger-border) !important; }
+.campo-pendente:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent) !important; }
+.grupo-pendente { background: var(--danger-bg); border: 1px solid var(--danger-border) !important; border-radius: var(--radius); padding: .6rem .75rem !important; }
+.fonar-banner { margin-bottom: 1rem; }
+.fonar-mpu .btn { white-space: normal; }
