@@ -376,6 +376,7 @@ const ROUTES = [
   [/^\/links$/, renderLinks],
   [/^\/bopm(?:\/(.+))?$/, renderBopmView],
   [/^\/ajustes$/, renderAjustes],
+  [/^\/processos$/, renderProcessos],
 ];
 
 function route() {
@@ -1541,6 +1542,211 @@ function patchPCDoc() {
   if (fonar2) PCDoc._fonarRenderStep2 = function () { fonar2.apply(PCDoc, arguments); applyDocDefaults(); };
 }
 
+// ── PROCESSOS MONITORADOS (DataJud + DJEN + Telegram) ─────────
+const cnj = {
+  digitos: (v) => String(v || '').replace(/\D/g, '').slice(0, 20),
+  mascara(v) {
+    const d = cnj.digitos(v);
+    const partes = [[0, 7, ''], [7, 9, '-'], [9, 13, '.'], [13, 14, '.'], [14, 16, '.'], [16, 20, '.']];
+    return partes.map(([a, b, sep]) => (d.length > a ? sep + d.slice(a, b) : '')).join('');
+  },
+  valido(v) {
+    const d = cnj.digitos(v);
+    if (d.length !== 20) return false;
+    return BigInt(d.slice(0, 7) + d.slice(9) + d.slice(7, 9)) % 97n === 1n;
+  },
+};
+
+function tempoRelativo(iso) {
+  if (!iso) return 'nunca';
+  const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return 'agora há pouco';
+  if (s < 3600) return `há ${Math.round(s / 60)} min`;
+  if (s < 86400) return `há ${Math.round(s / 3600)} h`;
+  return new Date(iso).toLocaleDateString('pt-BR');
+}
+const dataCurta = (iso) => { const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleDateString('pt-BR'); };
+
+S.proc = { lista: [], alertas: [], telegram: null, poll: null };
+
+async function renderProcessos() {
+  setTitle('Processos monitorados');
+  view(`
+    <div class="page-narrow">
+      <header class="page-head">
+        <h1>Processos monitorados</h1>
+        <p>Cadastre números de processos e receba no Telegram as novas movimentações (DataJud/CNJ) e intimações (Diário de Justiça Eletrônico Nacional), cada uma com um resumo em linguagem simples feito por IA.</p>
+      </header>
+      <div class="callout warn" style="margin-bottom:1rem">${icon('triangle-alert')}<span>As bases do CNJ podem atrasar dias em relação ao sistema do tribunal. Use os alertas como aviso, nunca como única fonte: confirme no sistema do tribunal e, para mandados, no BNMP. O texto das movimentações e intimações é enviado à IA (Anthropic) para gerar o resumo, que omite nomes, CPF e endereços.</span></div>
+      <section class="card" id="tgCard"><div class="card-body"><div class="empty">${icon('loader-circle', 'spin')}Carregando…</div></div></section>
+      <section class="card">
+        <div class="card-head"><div><h2>Cadastrar processo</h2><p>Número no padrão CNJ (20 dígitos). Até 30 processos.</p></div></div>
+        <form class="card-body" id="procForm" novalidate>
+          <div class="form-grid">
+            <div class="field"><label for="procNumero">Número do processo</label>
+              <input type="text" id="procNumero" inputmode="numeric" autocomplete="off" placeholder="0000000-00.0000.0.00.0000" maxlength="25" /></div>
+            <div class="field"><label for="procApelido">Apelido <span class="opt-tag">(opcional)</span></label>
+              <input type="text" id="procApelido" maxlength="80" autocomplete="off" placeholder="Ex.: Tráfico — Rua X" /></div>
+          </div>
+          <div id="procMsg" class="auth-msg hidden" role="alert"></div>
+          <button type="submit" class="btn btn-primary" id="procAdd">${icon('plus', 'sm')}Cadastrar e monitorar</button>
+        </form>
+      </section>
+      <section class="section">
+        <div class="section-head"><h2 id="procTitulo">Seus processos</h2><p>Verificação automática a cada poucas horas</p></div>
+        <div id="procLista"><div class="empty">${icon('loader-circle', 'spin')}Carregando…</div></div>
+      </section>
+      <section class="section">
+        <div class="section-head"><h2>Últimos alertas</h2></div>
+        <div id="procAlertas"></div>
+      </section>
+    </div>`);
+
+  const num = $('procNumero');
+  num.addEventListener('input', () => { num.value = cnj.mascara(num.value); });
+  $('procForm').addEventListener('submit', adicionarProcesso);
+  await carregarProcessos();
+}
+
+async function carregarProcessos() {
+  try {
+    const [lista, alertas, telegram] = await Promise.all([DB_Processos.listar(), DB_Processos.alertas(), DB_Processos.telegram()]);
+    S.proc.lista = lista || []; S.proc.alertas = alertas || []; S.proc.telegram = telegram;
+    setSync('ok');
+  } catch (e) {
+    setSync('off');
+    if ($('procLista')) $('procLista').innerHTML = `<div class="empty">${icon('info')}Não foi possível carregar. Verifique a conexão.</div>`;
+    return;
+  }
+  desenharTelegram(); desenharProcessos(); desenharAlertas();
+}
+
+function desenharTelegram(linkPendente) {
+  const el = $('tgCard'); if (!el) return;
+  const t = S.proc.telegram;
+  const ligado = !!t?.chat_id;
+  el.innerHTML = `
+    <div class="card-head"><div><h2>Telegram</h2><p>${ligado ? `Conectado${t.username ? ` como @${esc(t.username)}` : ''}${t.vinculado_em ? ` em ${dataCurta(t.vinculado_em)}` : ''}.` : 'Conecte para receber os alertas no celular. Sem Telegram, os alertas aparecem só aqui.'}</p></div>
+      <span class="pill ${ligado ? 'ok' : ''}">${ligado ? 'Conectado' : 'Não conectado'}</span></div>
+    <div class="card-body">
+      ${linkPendente ? `
+        <div class="callout" style="margin-bottom:.75rem">${icon('send')}<span>Abra o Telegram pelo botão abaixo e toque em <strong>Iniciar</strong>. Esta tela atualiza sozinha quando a conexão for concluída. O link vale por 15 minutos.</span></div>
+        <a class="btn btn-primary" href="${esc(linkPendente)}" target="_blank" rel="noopener">${icon('send', 'sm')}Abrir o Telegram</a>` :
+      ligado ? `
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+          <button type="button" class="btn btn-secondary" data-action="tg-testar">${icon('send', 'sm')}Enviar mensagem de teste</button>
+          <button type="button" class="btn btn-ghost" data-action="tg-desconectar">${icon('bell-off', 'sm')}Desconectar</button>
+        </div>` : `
+        <button type="button" class="btn btn-primary" data-action="tg-conectar">${icon('send', 'sm')}Conectar Telegram</button>`}
+    </div>`;
+}
+
+function desenharProcessos() {
+  const el = $('procLista'); if (!el) return;
+  const lista = S.proc.lista;
+  $('procTitulo').textContent = `Seus processos (${lista.length}/30)`;
+  if (!lista.length) { el.innerHTML = `<div class="empty">${icon('bell')}Nenhum processo cadastrado ainda.</div>`; return; }
+  el.innerHTML = `<div class="list">${lista.map((p) => {
+    const r = p.resumo_atual || {};
+    const ult = (r.ultimosMovimentos || [])[0];
+    const numero = cnj.mascara(p.numero);
+    return `
+      <div class="list-item proc-item">
+        <span class="tile-icon" style="--cat:var(--cat-ferramentas)">${icon(p.ativo ? 'bell' : 'bell-off')}</span>
+        <div class="grow">
+          <div class="list-title">${esc(p.apelido || numero)} ${p.ativo ? '' : '<span class="pill">Pausado</span>'}</div>
+          <div class="list-sub"><span class="mono">${esc(numero)}</span> · ${esc((r.tribunal || p.tribunal).toUpperCase())}${r.classe ? ` · ${esc(r.classe)}` : ''}</div>
+          ${r.orgao ? `<div class="list-sub">${esc(r.orgao)}</div>` : ''}
+          ${ult ? `<div class="proc-ult">Última movimentação: <strong>${dataCurta(ult.data)}</strong> — ${esc(ult.nome)}</div>` : ''}
+          <div class="list-sub">Verificado ${esc(tempoRelativo(p.ultima_verificacao))}</div>
+          ${p.ultimo_erro ? `<div class="callout warn proc-erro">${icon('info')}<span>${esc(p.ultimo_erro)}</span></div>` : ''}
+          <div class="proc-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-action="proc-verificar" data-id="${esc(p.id)}">${icon('refresh-cw', 'sm')}Verificar agora</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="proc-pausar" data-id="${esc(p.id)}">${icon(p.ativo ? 'pause' : 'play', 'sm')}${p.ativo ? 'Pausar' : 'Retomar'}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="proc-remover" data-id="${esc(p.id)}">${icon('trash-2', 'sm')}Remover</button>
+          </div>
+        </div>
+      </div>`;
+  }).join('')}</div>`;
+}
+
+function desenharAlertas() {
+  const el = $('procAlertas'); if (!el) return;
+  const alertas = S.proc.alertas;
+  if (!alertas.length) { el.innerHTML = `<div class="empty">${icon('bell')}Nenhum alerta ainda. Novidades aparecem aqui e no Telegram.</div>`; return; }
+  const nomeProc = (id) => { const p = S.proc.lista.find((x) => x.id === id); return p ? (p.apelido || cnj.mascara(p.numero)) : 'Processo removido'; };
+  el.innerHTML = `<div class="list">${alertas.map((a) => `
+    <article class="list-item alerta-item">
+      <span class="tile-icon" style="--cat:${a.tipo === 'intimacao' ? 'var(--cat-docs)' : 'var(--cat-plantao)'}">${icon(a.tipo === 'intimacao' ? 'mail' : 'history')}</span>
+      <div class="grow">
+        <div class="list-title">${esc(a.titulo)}</div>
+        <div class="list-sub">${esc(nomeProc(a.processo_id))} · ${esc(tempoRelativo(a.created_at))}${a.enviado_telegram ? ' · enviado ao Telegram' : ''}</div>
+        ${a.detalhes ? `<div class="alerta-detalhes">${esc(a.detalhes)}</div>` : ''}
+        ${a.resumo ? `<div class="alerta-resumo"><strong>Em resumo:</strong> ${esc(a.resumo)}</div>` : ''}
+        ${a.link ? `<a class="btn-link" href="${esc(a.link)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}Abrir a comunicação</a>` : ''}
+      </div>
+    </article>`).join('')}</div>`;
+}
+
+async function adicionarProcesso(e) {
+  e.preventDefault();
+  const msg = $('procMsg');
+  const falha = (t) => { msg.className = 'auth-msg error'; msg.textContent = t; };
+  const numero = cnj.digitos($('procNumero').value);
+  if (numero.length !== 20) return falha('Digite os 20 dígitos do número do processo.');
+  if (!cnj.valido(numero)) return falha('Número inválido: confira os dígitos (o dígito verificador não confere).');
+  if (S.proc.lista.some((p) => p.numero === numero)) return falha('Este processo já está na sua lista.');
+  const btn = $('procAdd');
+  btn.disabled = true; btn.innerHTML = `${icon('loader-circle', 'spin')}Consultando o CNJ…`;
+  msg.className = 'auth-msg info'; msg.textContent = 'Consultando o DataJud e o DJEN. Pode levar até 1 minuto.';
+  try {
+    const r = await DB_Processos.acao('adicionar', { numero, apelido: $('procApelido').value.trim() });
+    $('procNumero').value = ''; $('procApelido').value = '';
+    const achou = r?.resultado?.encontradoDatajud;
+    msg.className = `auth-msg ${achou ? 'success' : 'info'}`;
+    msg.textContent = achou
+      ? 'Processo cadastrado. A situação atual foi registrada; você será avisado das próximas novidades.'
+      : 'Processo cadastrado, mas ainda não aparece no DataJud. Ele continuará sendo verificado.';
+    await carregarProcessos();
+  } catch (err) {
+    falha(err.message);
+  } finally {
+    btn.disabled = false; btn.innerHTML = `${icon('plus', 'sm')}Cadastrar e monitorar`;
+  }
+}
+
+async function verificarAgora(el) {
+  const html = el.innerHTML;
+  el.disabled = true; el.innerHTML = `${icon('loader-circle', 'spin')}Verificando…`;
+  try {
+    const r = await DB_Processos.acao('verificar', { id: el.dataset.id });
+    const n = (r?.resultado?.novosMovimentos || 0) + (r?.resultado?.novasComunicacoes || 0);
+    showToast(n ? `${n} novidade(s) encontrada(s)` : 'Nenhuma novidade');
+    await carregarProcessos();
+  } catch (err) {
+    showToast(err.message);
+    el.disabled = false; el.innerHTML = html;
+  }
+}
+
+async function conectarTelegram(el) {
+  el.disabled = true;
+  try {
+    const r = await DB_Processos.acao('telegram_vincular');
+    desenharTelegram(r.link);
+    clearInterval(S.proc.poll);
+    const fim = Date.now() + 15 * 60_000;
+    S.proc.poll = setInterval(async () => {
+      if (!$('tgCard') || Date.now() > fim) { clearInterval(S.proc.poll); return; }
+      const t = await DB_Processos.telegram().catch(() => null);
+      if (t?.chat_id) { clearInterval(S.proc.poll); S.proc.telegram = t; desenharTelegram(); showToast('Telegram conectado'); }
+    }, 3000);
+  } catch (err) {
+    showToast(err.message);
+    el.disabled = false;
+  }
+}
+
 // ── BUSCA GLOBAL (Ctrl+K) ─────────────────────────────────────
 let PALETTE_INDEX = null;
 function buildPaletteIndex() {
@@ -1687,6 +1893,30 @@ const ACTIONS = {
     el.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === el)));
   },
   'clear-local': clearLocalData,
+  'proc-verificar': (el) => verificarAgora(el),
+  'proc-pausar': async (el) => {
+    const p = S.proc.lista.find((x) => x.id === el.dataset.id); if (!p) return;
+    try { await DB_Processos.atualizar(p.id, { ativo: !p.ativo }); await carregarProcessos(); showToast(p.ativo ? 'Monitoramento pausado' : 'Monitoramento retomado'); }
+    catch (e) { showToast('Não foi possível alterar. Verifique a conexão.'); }
+  },
+  'proc-remover': async (el) => {
+    const p = S.proc.lista.find((x) => x.id === el.dataset.id); if (!p) return;
+    if (!confirm(`Parar de monitorar ${p.apelido || cnj.mascara(p.numero)}? Os alertas dele também serão apagados.`)) return;
+    try { await DB_Processos.remover(p.id); await carregarProcessos(); showToast('Processo removido'); }
+    catch (e) { showToast('Não foi possível remover. Verifique a conexão.'); }
+  },
+  'tg-conectar': (el) => conectarTelegram(el),
+  'tg-testar': async (el) => {
+    el.disabled = true;
+    try { await DB_Processos.acao('telegram_testar'); showToast('Mensagem de teste enviada'); }
+    catch (e) { showToast(e.message); }
+    el.disabled = false;
+  },
+  'tg-desconectar': async () => {
+    if (!confirm('Parar de receber os alertas no Telegram?')) return;
+    try { await DB_Processos.acao('telegram_desvincular'); S.proc.telegram = null; desenharTelegram(); showToast('Telegram desconectado'); }
+    catch (e) { showToast(e.message); }
+  },
   'logout': logout,
 };
 

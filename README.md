@@ -56,7 +56,8 @@ plantao-check/
 ├── css/print.css           # Impressão do checklist
 ├── fonts/                  # IBM Plex Sans/Mono (OFL)
 ├── vendor/supabase.js      # supabase-js 2.49.4 (UMD)
-├── supabase/migrations/    # SQL: RLS, regra de e-mail e tabela de perfis
+├── supabase/migrations/    # SQL: RLS, perfis, monitoramento de processos e agendamento
+├── supabase/functions/     # Funções do servidor (Deno): processos, telegram-webhook, monitorar-processos
 ├── docs/                   # Configuração do Supabase
 └── js/
     ├── theme.js            # Tema claro/escuro/sistema
@@ -99,6 +100,7 @@ plantao-check/
 | **Legislação** | Artigos de lei organizados por tema, com busca e cópia rápida. |
 | **Pré-Atendimento** | Formulário de triagem para coleta inicial de dados da ocorrência antes da lavratura. |
 | **Códigos de ocorrência** | Tabela de naturezas do R.O./BOPM (PMESP/GCM), com busca. |
+| **Processos monitorados** | Cadastro de números de processos; alertas no Telegram com novas movimentações (API Pública do DataJud/CNJ) e intimações (DJEN), cada um com resumo em linguagem simples gerado por IA (Claude). Configuração em [docs/MONITORAMENTO-PROCESSOS.md](docs/MONITORAMENTO-PROCESSOS.md) |
 | **Busca global** | `Ctrl + K` (ou `/`) procura em atalhos, checklists, e-mails, quesitos, artigos, códigos e links. |
 
 ---

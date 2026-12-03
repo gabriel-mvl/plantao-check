@@ -41,6 +41,7 @@ const CATALOG = [
   { id: 'tpl-desaparecimento', cat: 'modelos', icon: 'user-round-search', title: 'Desaparecimento de pessoa', sub: 'Histórico do BO de desaparecimento', action: { template: 'historicoDesaparecimento' } },
 
   // Consulta e ferramentas
+  { id: 'processos', cat: 'ferramentas', icon: 'bell', title: 'Processos monitorados', sub: 'Movimentações e intimações no Telegram, com resumo por IA', action: { route: '/processos' } },
   { id: 'emails', cat: 'ferramentas', icon: 'mail', title: 'Modelos de e-mail', sub: 'Comunicações institucionais prontas', action: { route: '/emails' } },
   { id: 'quesitos', cat: 'ferramentas', icon: 'microscope', title: 'Quesitos periciais', sub: 'Manual da PCSP por tipo de crime', action: { route: '/quesitos' } },
   { id: 'legislacao', cat: 'ferramentas', icon: 'scale', title: 'Legislação', sub: 'CP, CPP e leis especiais mais usadas', action: { route: '/legislacao' } },

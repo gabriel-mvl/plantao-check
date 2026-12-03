@@ -138,3 +138,35 @@ const DB_Custom = {
     return _q(await sb.from('checklists_custom').delete().eq('id', id));
   },
 };
+
+// ── PROCESSOS MONITORADOS (DataJud + DJEN + Telegram) ─────────
+// Leitura direta pelo banco (RLS); cadastro, verificação e Telegram
+// passam pela função "processos", executada em São Paulo (sa-east-1).
+const DB_Processos = {
+  async listar() {
+    return _q(await sb.from('processos_monitorados').select('*').order('created_at', { ascending: true }));
+  },
+  async alertas(limit = 60) {
+    return _q(await sb.from('alertas_processo').select('*').order('created_at', { ascending: false }).limit(limit));
+  },
+  async atualizar(id, dados) {
+    return _q(await sb.from('processos_monitorados').update(dados).eq('id', id).select().maybeSingle());
+  },
+  async remover(id) {
+    return _q(await sb.from('processos_monitorados').delete().eq('id', id));
+  },
+  async telegram() {
+    const rows = _q(await sb.from('telegram_vinculos').select('chat_id, username, vinculado_em').limit(1));
+    return rows?.[0] || null;
+  },
+  // Chama a função do servidor; devolve o JSON ou lança Error com a mensagem para o usuário
+  async acao(acao, dados = {}) {
+    const { data, error } = await sb.functions.invoke('processos', { body: { acao, ...dados }, region: 'sa-east-1' });
+    if (error) {
+      let msg = 'Não foi possível falar com o servidor. Verifique a conexão.';
+      try { const j = await error.context.json(); if (j?.erro) msg = j.erro; } catch (e) {}
+      throw new Error(msg);
+    }
+    return data;
+  },
+};

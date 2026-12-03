@@ -1,0 +1,13 @@
+# Configuração mínima para publicar as funções com a CLI do Supabase.
+# As três funções validam o acesso por conta própria (sessão do usuário,
+# segredo do Telegram ou segredo do agendamento), por isso verify_jwt = false.
+project_id = "plantao-check"
+
+[functions.processos]
+verify_jwt = false
+
+[functions.telegram-webhook]
+verify_jwt = false
+
+[functions.monitorar-processos]
+verify_jwt = false
