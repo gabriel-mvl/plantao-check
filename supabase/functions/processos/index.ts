@@ -6,6 +6,15 @@ import { admin, EMAIL_PERMITIDO, type Processo, verificarProcesso } from "../_sh
 import { enviarTelegram } from "../_shared/telegram.ts";
 import { CORS, json } from "../_shared/http.ts";
 
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+
+/** Roda a verificação em segundo plano: a consulta ao CNJ pode passar de 1 minuto. */
+function emSegundoPlano(tarefa: Promise<unknown>): boolean {
+  const t = tarefa.catch((e) => console.error("verificação:", e));
+  if (typeof EdgeRuntime !== "undefined") { EdgeRuntime.waitUntil(t); return true; }
+  return false;
+}
+
 function codigoAleatorio(): string {
   const alfabeto = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -52,22 +61,22 @@ Deno.serve(async (req) => {
           numero: v.numero, apelido, tribunal: v.alias,
         }).select("*").single();
         if (error) {
-          if (error.code === "23505") return json({ erro: "Este processo já está na sua lista." }, 409);
+          if (error.code === "23505") return json({ erro: "Este processo já está na sua lista.", duplicado: true }, 409);
           if (/Limite de 30/.test(error.message)) return json({ erro: "Limite de 30 processos monitorados atingido." }, 400);
           throw error;
         }
-        const resultado = await verificarProcesso(db, proc as Processo, { boasVindas: true });
-        const { data: atualizado } = await db.from("processos_monitorados").select("*").eq("id", proc.id).single();
-        return json({ processo: atualizado, resultado });
+        const tarefa = verificarProcesso(db, proc as Processo, { boasVindas: true });
+        if (emSegundoPlano(tarefa)) return json({ processo: proc, verificando: true }, 202);
+        return json({ processo: proc, resultado: await tarefa });
       }
 
       case "verificar": {
         const { data: proc } = await db.from("processos_monitorados").select("*")
           .eq("id", corpo.id).eq("user_id", user.id).maybeSingle();
         if (!proc) return json({ erro: "Processo não encontrado." }, 404);
-        const resultado = await verificarProcesso(db, proc as Processo, { boasVindas: !proc.baseline_em });
-        const { data: atualizado } = await db.from("processos_monitorados").select("*").eq("id", proc.id).single();
-        return json({ processo: atualizado, resultado });
+        const tarefa = verificarProcesso(db, proc as Processo, { boasVindas: !proc.baseline_em });
+        if (emSegundoPlano(tarefa)) return json({ processo: proc, verificando: true }, 202);
+        return json({ processo: proc, resultado: await tarefa });
       }
 
       case "telegram_vincular": {

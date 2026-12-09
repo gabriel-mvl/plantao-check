@@ -38,7 +38,7 @@ function complementos(mov: any): string[] {
   return lista.map((c: any) => [c?.nome, c?.descricao ?? c?.valor].filter(Boolean).join(": ")).filter(Boolean);
 }
 
-export async function consultarDatajud(numero: string, alias: string, timeoutMs = 55_000): Promise<DadosProcesso | null> {
+export async function consultarDatajud(numero: string, alias: string, timeoutMs = 100_000): Promise<DadosProcesso | null> {
   const chave = Deno.env.get("DATAJUD_API_KEY") || CHAVE_PADRAO;
   const pedir = () => fetch(`https://api-publica.datajud.cnj.jus.br/api_publica_${alias}/_search`, {
     method: "POST",
@@ -46,13 +46,16 @@ export async function consultarDatajud(numero: string, alias: string, timeoutMs 
     body: JSON.stringify({ size: 10, query: { match: { numeroProcesso: numero } } }),
     signal: AbortSignal.timeout(timeoutMs),
   });
+  const inicio = Date.now();
   let resp = await pedir();
-  if (resp.status === 429 || resp.status >= 500) {
+  // nova tentativa só se a primeira foi rápida (o tempo total da função é limitado)
+  if ((resp.status === 429 || resp.status >= 500) && Date.now() - inicio < 30_000) {
     // limite de requisições da chave pública ou instabilidade: uma nova tentativa após uma pausa
     await resp.body?.cancel();
     await new Promise((r) => setTimeout(r, 8_000));
     resp = await pedir();
   }
+  if (resp.status === 504) throw new Error("o servidor do CNJ não respondeu a tempo (HTTP 504). Nova tentativa automática na próxima rodada.");
   if (resp.status === 429) throw new Error("limite de consultas do CNJ atingido (HTTP 429); nova tentativa na próxima rodada");
   if (!resp.ok) throw new Error(`DataJud respondeu HTTP ${resp.status}`);
   const json = await resp.json();

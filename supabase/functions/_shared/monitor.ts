@@ -28,7 +28,12 @@ export function admin(): SupabaseClient {
 
 export const EMAIL_PERMITIDO = /^[^@\s]+@([a-z0-9-]+\.)*gov\.br$/i;
 
-const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+function erroLegivel(e: unknown): string {
+  if (e instanceof Error && (e.name === "TimeoutError" || /timed out/i.test(e.message))) {
+    return "o servidor do CNJ não respondeu a tempo (instabilidade do lado deles). Nova tentativa automática na próxima rodada.";
+  }
+  return e instanceof Error ? e.message : String(e);
+}
 
 export function dataHoraBR(iso: string): string {
   const d = new Date(iso);
@@ -122,20 +127,18 @@ export async function verificarProcesso(db: SupabaseClient, p: Processo, opcoes:
   const erros: string[] = [];
   const agora = new Date().toISOString();
 
+  // DataJud e DJEN em paralelo: o DataJud (sobretudo o TJSP) pode levar mais de 1 minuto
+  const [rDatajud, rDjen] = await Promise.allSettled([consultarDatajud(p.numero, p.tribunal), consultarDJEN(p.numero)]);
   let dados: DadosProcesso | null = null;
-  try {
-    dados = await consultarDatajud(p.numero, p.tribunal);
+  if (rDatajud.status === "fulfilled") {
+    dados = rDatajud.value;
     if (!dados) erros.push("Processo ainda não encontrado no DataJud (a base do CNJ pode levar dias para receber processos novos).");
-  } catch (e) {
-    erros.push(`DataJud: ${msg(e)}`);
+  } else {
+    erros.push(`DataJud: ${erroLegivel(rDatajud.reason)}`);
   }
-
   let comunicacoes: Comunicacao[] | null = null;
-  try {
-    comunicacoes = await consultarDJEN(p.numero);
-  } catch (e) {
-    erros.push(`DJEN: ${msg(e)}`);
-  }
+  if (rDjen.status === "fulfilled") comunicacoes = rDjen.value;
+  else erros.push(`DJEN: ${erroLegivel(rDjen.reason)}`);
 
   const primeiraLeitura = !p.baseline_em;
   const vistosMov = new Set(p.movimentos_vistos ?? []);

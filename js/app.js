@@ -1668,7 +1668,7 @@ function tempoRelativo(iso) {
 }
 const dataCurta = (iso) => { const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleDateString('pt-BR'); };
 
-S.proc = { lista: [], alertas: [], telegram: null, poll: null };
+S.proc = { lista: [], alertas: [], telegram: null, poll: null, verificando: {}, pollVerif: null };
 
 async function renderProcessos() {
   setTitle('Processos monitorados');
@@ -1759,10 +1759,10 @@ function desenharProcessos() {
           <div class="list-sub"><span class="mono">${esc(numero)}</span> · ${esc((r.tribunal || p.tribunal).toUpperCase())}${r.classe ? ` · ${esc(r.classe)}` : ''}</div>
           ${r.orgao ? `<div class="list-sub">${esc(r.orgao)}</div>` : ''}
           ${ult ? `<div class="proc-ult">Última movimentação: <strong>${dataCurta(ult.data)}</strong> — ${esc(ult.nome)}</div>` : ''}
-          <div class="list-sub">Verificado ${esc(tempoRelativo(p.ultima_verificacao))}</div>
-          ${p.ultimo_erro ? `<div class="callout warn proc-erro">${icon('info')}<span>${esc(p.ultimo_erro)}</span></div>` : ''}
+          <div class="list-sub">${S.proc.verificando[p.id] ? `${icon('loader-circle', 'spin')} Consultando DataJud e DJEN… pode levar até 2 minutos` : p.ultima_verificacao ? `Verificado ${esc(tempoRelativo(p.ultima_verificacao))}` : 'Aguardando a primeira verificação'}</div>
+          ${p.ultimo_erro && !S.proc.verificando[p.id] ? `<div class="callout warn proc-erro">${icon('info')}<span>${esc(p.ultimo_erro)}</span></div>` : ''}
           <div class="proc-actions">
-            <button type="button" class="btn btn-secondary btn-sm" data-action="proc-verificar" data-id="${esc(p.id)}">${icon('refresh-cw', 'sm')}Verificar agora</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-action="proc-verificar" data-id="${esc(p.id)}"${S.proc.verificando[p.id] ? ' disabled' : ''}>${S.proc.verificando[p.id] ? `${icon('loader-circle', 'spin')}Verificando…` : `${icon('refresh-cw', 'sm')}Verificar agora`}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-action="proc-pausar" data-id="${esc(p.id)}">${icon(p.ativo ? 'pause' : 'play', 'sm')}${p.ativo ? 'Pausar' : 'Retomar'}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-action="proc-remover" data-id="${esc(p.id)}">${icon('trash-2', 'sm')}Remover</button>
           </div>
@@ -1789,44 +1789,76 @@ function desenharAlertas() {
     </article>`).join('')}</div>`;
 }
 
+/** Acompanha uma verificação que roda em segundo plano no servidor. */
+function acompanharVerificacao(id, antes) {
+  S.proc.verificando[id] = { antes: antes ?? null, ate: Date.now() + 170_000 };
+  desenharProcessos();
+  if (S.proc.pollVerif) return;
+  S.proc.pollVerif = setInterval(async () => {
+    if (!$('procLista') || !Object.keys(S.proc.verificando).length) {
+      clearInterval(S.proc.pollVerif); S.proc.pollVerif = null; S.proc.verificando = {}; return;
+    }
+    let lista;
+    try { lista = await DB_Processos.listar(); } catch (e) { return; }
+    let terminou = false;
+    for (const [pid, v] of Object.entries(S.proc.verificando)) {
+      const p = (lista || []).find((x) => x.id === pid);
+      if (!p) { delete S.proc.verificando[pid]; continue; }
+      if (p.ultima_verificacao && p.ultima_verificacao !== v.antes) {
+        delete S.proc.verificando[pid]; terminou = true;
+        showToast(p.ultimo_erro ? 'Verificação concluída com avisos' : 'Verificação concluída');
+      } else if (Date.now() > v.ate) {
+        delete S.proc.verificando[pid]; terminou = true;
+        showToast('O CNJ ainda não respondeu. A verificação automática tentará de novo.');
+      }
+    }
+    S.proc.lista = lista || [];
+    if (terminou) await carregarProcessos(); else desenharProcessos();
+  }, 5000);
+}
+
 async function adicionarProcesso(e) {
   e.preventDefault();
   const msg = $('procMsg');
-  const falha = (t) => { msg.className = 'auth-msg error'; msg.textContent = t; };
+  const aviso = (t, tipo = 'error') => { msg.className = `auth-msg ${tipo}`; msg.textContent = t; };
   const numero = cnj.digitos($('procNumero').value);
-  if (numero.length !== 20) return falha('Digite os 20 dígitos do número do processo.');
-  if (!cnj.valido(numero)) return falha('Número inválido: confira os dígitos (o dígito verificador não confere).');
-  if (S.proc.lista.some((p) => p.numero === numero)) return falha('Este processo já está na sua lista.');
+  if (numero.length !== 20) return aviso('Digite os 20 dígitos do número do processo.');
+  if (!cnj.valido(numero)) return aviso('Número inválido: confira os dígitos (o dígito verificador não confere).');
+  if (S.proc.lista.some((p) => p.numero === numero)) return aviso('Este processo já está na sua lista.');
   const btn = $('procAdd');
-  btn.disabled = true; btn.innerHTML = `${icon('loader-circle', 'spin')}Consultando o CNJ…`;
-  msg.className = 'auth-msg info'; msg.textContent = 'Consultando o DataJud e o DJEN. Pode levar até 1 minuto.';
+  btn.disabled = true; btn.innerHTML = `${icon('loader-circle', 'spin')}Cadastrando…`;
   try {
     const r = await DB_Processos.acao('adicionar', { numero, apelido: $('procApelido').value.trim() });
     $('procNumero').value = ''; $('procApelido').value = '';
-    const achou = r?.resultado?.encontradoDatajud;
-    msg.className = `auth-msg ${achou ? 'success' : 'info'}`;
-    msg.textContent = achou
-      ? 'Processo cadastrado. A situação atual foi registrada; você será avisado das próximas novidades.'
-      : 'Processo cadastrado, mas ainda não aparece no DataJud. Ele continuará sendo verificado.';
+    aviso('Processo cadastrado. A consulta ao CNJ roda em segundo plano e pode levar até 2 minutos; a situação atual chega no Telegram.', 'success');
     await carregarProcessos();
+    if (r?.verificando && r.processo?.id) acompanharVerificacao(r.processo.id, null);
   } catch (err) {
-    falha(err.message);
+    if (/já está na sua lista/.test(err.message)) {
+      $('procNumero').value = ''; $('procApelido').value = '';
+      aviso('Este processo já estava cadastrado. A lista foi atualizada.', 'info');
+      await carregarProcessos();
+    } else {
+      aviso(err.message);
+    }
   } finally {
     btn.disabled = false; btn.innerHTML = `${icon('plus', 'sm')}Cadastrar e monitorar`;
   }
 }
 
 async function verificarAgora(el) {
-  const html = el.innerHTML;
+  const id = el.dataset.id;
+  const antes = S.proc.lista.find((p) => p.id === id)?.ultima_verificacao;
   el.disabled = true; el.innerHTML = `${icon('loader-circle', 'spin')}Verificando…`;
   try {
-    const r = await DB_Processos.acao('verificar', { id: el.dataset.id });
+    const r = await DB_Processos.acao('verificar', { id });
+    if (r?.verificando) { acompanharVerificacao(id, antes); return; }
     const n = (r?.resultado?.novosMovimentos || 0) + (r?.resultado?.novasComunicacoes || 0);
     showToast(n ? `${n} novidade(s) encontrada(s)` : 'Nenhuma novidade');
     await carregarProcessos();
   } catch (err) {
     showToast(err.message);
-    el.disabled = false; el.innerHTML = html;
+    desenharProcessos();
   }
 }
 

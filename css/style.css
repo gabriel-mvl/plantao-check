@@ -395,9 +395,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 }
 .brand { display: flex; align-items: center; gap: .6rem; margin-bottom: 1.75rem; }
 .brand-mark {
-  width: 32px; height: 32px; border-radius: 8px;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--accent); color: var(--on-accent);
+  width: 32px; height: 32px; border-radius: 7px; flex-shrink: 0;
+  display: inline-block; object-fit: cover;
 }
 .brand-mark .icon { width: 18px; height: 18px; }
 .brand-name { font-weight: 600; font-size: 1.0625rem; letter-spacing: -.015em; }
@@ -1059,3 +1058,4 @@ button.list-item:hover, a.list-item:hover { background: var(--bg-hover); }
 .osint-indice a:hover { background: var(--bg-hover); color: var(--text-primary); }
 .osint-cat { scroll-margin-top: 72px; }
 .osint-item[hidden], .osint-cat[hidden] { display: none; }
+.list-sub .icon { width: 14px; height: 14px; vertical-align: -2px; }

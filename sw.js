@@ -5,7 +5,7 @@
    - Supabase (dados e login): nunca passa pelo cache.
    ============================================================ */
 
-const VERSION = 'v4.7.0';
+const VERSION = 'v4.8.0';
 const CACHE_STATIC = 'plantaocheck-static-' + VERSION;
 
 const BASE = self.location.pathname.replace(/sw\.js$/, '');
@@ -19,7 +19,7 @@ const STATIC_ASSETS = [
   'js/brasao.js', 'js/pcsp-units.js', 'js/pcsp-doc.js', 'js/pcsp-doc-certidao.js', 'js/pcsp-doc-fonar.js', 'js/pcsp-doc-extra.js', 'js/osint.js',
   'fonts/ibm-plex-sans-latin-wght-normal.woff2', 'fonts/ibm-plex-sans-latin-ext-wght-normal.woff2',
   'fonts/ibm-plex-mono-latin-400-normal.woff2', 'fonts/ibm-plex-mono-latin-500-normal.woff2',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/brasao-pcsp.png',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png', 'icons/brasao-pcsp.png',
 ].map((p) => BASE + p);
 
 self.addEventListener('install', (event) => {
