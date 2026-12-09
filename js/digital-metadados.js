@@ -6,7 +6,7 @@
    Midjourney…) e Análise de Nível de Erro (ELA). Nada é enviado.
    ============================================================ */
 
-const MD = { itens: [] };
+const MD = { itens: [], incluirArquivo: true };
 
 function renderMetadados() {
   setTitle('Metadados e sinais de manipulação');
@@ -48,7 +48,9 @@ function mdDesenhar() {
     <div class="copy-bar">
       <button type="button" class="btn btn-primary" data-md="imprimir">${icon('printer', 'sm')}Gerar relatório em PDF</button>
       <button type="button" class="btn btn-secondary" data-md="copiar">${icon('copy', 'sm')}Copiar relatório</button>
+      <label class="check-line" style="margin:0"><input type="checkbox" id="mdIncluir" ${MD.incluirArquivo ? 'checked' : ''} /> <span>Exibir o arquivo analisado no relatório</span></label>
     </div>`;
+  $('mdIncluir').addEventListener('change', (e) => { MD.incluirArquivo = e.target.checked; });
   if (!out.dataset.ligado) {
     out.dataset.ligado = '1';
     out.addEventListener('click', mdClique);
@@ -320,6 +322,7 @@ async function mdAnalisar(file, exifr) {
     }
   }
   it.campos = it.campos.filter(([, v]) => v);
+  it.previa = await mdPrevia(file, ehVideo).catch(() => null);
   return it;
 }
 
@@ -333,6 +336,38 @@ function mdTextoCampo(v) {
   }
   if (typeof v === 'object') return v.value || v.lang || Object.values(v)[0] || '';
   return String(v).replace(/\0/g, '').trim();
+}
+
+/** Cópia reduzida do arquivo (ou um quadro do vídeo) para exibir na tela e no relatório. */
+function mdCanvasJpeg(fonte, w, h, max = 1400) {
+  const f = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * f); c.height = Math.round(h * f);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(fonte, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+async function mdPrevia(file, ehVideo) {
+  if (!ehVideo) {
+    const b = await createImageBitmap(file);
+    const r = { src: mdCanvasJpeg(b, b.width, b.height), w: b.width, h: b.height };
+    b.close?.();
+    return r;
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise((ok) => {
+      const v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.preload = 'auto';
+      const fim = setTimeout(() => ok(null), 8000);
+      v.onloadeddata = () => { v.currentTime = Math.min(1, (v.duration || 0) / 10); };
+      v.onseeked = () => {
+        clearTimeout(fim);
+        if (!v.videoWidth) return ok(null);
+        ok({ src: mdCanvasJpeg(v, v.videoWidth, v.videoHeight), w: v.videoWidth, h: v.videoHeight, quadro: v.currentTime });
+      };
+      v.onerror = () => { clearTimeout(fim); ok(null); };
+      v.src = url;
+    });
+  } finally { URL.revokeObjectURL(url); }
 }
 
 async function mdDimensoes(file) {
@@ -423,6 +458,7 @@ function mdCartao(it, i) {
     <section class="card">
       <div class="card-head"><div><h2 style="word-break:break-all">${esc(it.file.name)}</h2><p>${OF.bytes(it.file.size)} · ${esc(it.formato.fmt)}</p></div></div>
       <div class="card-body">
+        ${it.previa ? `<img src="${it.previa.src}" alt="Arquivo analisado" style="display:block;max-width:100%;max-height:280px;margin:0 auto .75rem;border:1px solid var(--border);border-radius:6px" />` : ''}
         <div class="callout ${v.classe}" style="margin-bottom:.75rem">${icon(v.classe ? 'triangle-alert' : 'shield-check')}<span><strong>${esc(v.titulo)}.</strong> ${esc(v.resumo)}
           ${it.sinais.length ? `<ul style="margin:.4rem 0 0 1rem;padding:0">${it.sinais.map((s) => `<li>${esc(s.texto)}</li>`).join('')}</ul>` : ''}</span></div>
         ${it.campos.length ? linhasKV(it.campos.map(([k, val]) => [k, esc(val)])) : `<div class="callout warn">${icon('triangle-alert')}<span>Nenhum metadado encontrado. O arquivo provavelmente passou por aplicativo de mensagem ou rede social, que apagam esses dados.</span></div>`}
@@ -479,6 +515,9 @@ function mdImprimir() {
   const ass = OF.assinatura();
   const blocos = MD.itens.map((it) => `
     <div style="border:1px solid #000;padding:6pt;margin:0 0 10pt;page-break-inside:avoid">
+      ${MD.incluirArquivo ? (it.previa ? `<div style="text-align:center;margin:0 0 6pt"><img src="${it.previa.src}" style="max-width:100%;max-height:9cm;border:1px solid #999" /><br>
+        <span style="font-size:8pt">${it.previa.quadro != null ? `Quadro do vídeo em ${it.previa.quadro.toFixed(1).replace('.', ',')} s. ` : ''}Reprodução do arquivo analisado (cópia reduzida para visualização; a integridade refere-se ao arquivo original, identificado pelo hash SHA-256).</span></div>`
+        : `<p style="font-size:8.5pt;margin:0 0 6pt;font-style:italic">Visualização do arquivo indisponível neste navegador (formato ${esc(it.formato?.fmt || 'desconhecido')}).</p>`) : ''}
       <pre style="white-space:pre-wrap;font-family:Arial,sans-serif;font-size:9.5pt;margin:0">${esc(mdTexto(it))}</pre>
       ${it.miniatura || it.ela ? `<table style="width:100%;margin-top:6pt"><tr>
         ${it.miniatura ? `<td style="vertical-align:top;text-align:center;font-size:8pt"><img src="${it.miniatura.src}" style="max-width:220px;max-height:220px" /><br>Miniatura embutida</td>` : ''}
