@@ -1,11 +1,11 @@
 // Núcleo do monitoramento: consulta DataJud e DJEN, detecta novidades,
-// gera resumo por IA, grava os alertas e envia ao Telegram.
+// gera resumo em linguagem simples (regras, sem IA), grava os alertas e envia ao Telegram.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@^2.49.4";
 import { formatarNumero, siglaTribunal } from "./cnj.ts";
 import { consultarDatajud, type DadosProcesso, type Movimento } from "./datajud.ts";
 import { consultarDJEN, type Comunicacao } from "./djen.ts";
 import { enviarTelegram, escHtml } from "./telegram.ts";
-import { resumir } from "./resumo.ts";
+import { resumirComunicacao, resumirMovimentos, situacaoAtual } from "./resumo.ts";
 
 export interface Processo {
   id: string;
@@ -57,15 +57,6 @@ function cabecalho(p: Processo, dados: DadosProcesso | null): string {
   return `${titulo}\n${local}`;
 }
 
-function contextoProcesso(p: Processo, dados: DadosProcesso | null): string {
-  return [
-    `Processo ${formatarNumero(p.numero)} — ${dados?.tribunal ?? siglaTribunal(p.tribunal)}`,
-    dados?.classe ? `Classe: ${dados.classe}` : "",
-    dados?.orgaoJulgador ? `Órgão julgador: ${dados.orgaoJulgador}` : "",
-    dados?.assuntos.length ? `Assuntos: ${dados.assuntos.join("; ")}` : "",
-  ].filter(Boolean).join("\n");
-}
-
 async function chatDoUsuario(db: SupabaseClient, userId: string): Promise<number | null> {
   const { data } = await db.from("telegram_vinculos").select("chat_id").eq("user_id", userId).maybeSingle();
   return data?.chat_id ?? null;
@@ -87,11 +78,7 @@ async function alertaMovimentos(p: Processo, dados: DadosProcesso, novos: Movime
   const listados = novos.slice(-10);
   const linhas = listados.map(linhaMovimento);
   if (novos.length > listados.length) linhas.unshift(`(+${novos.length - listados.length} anteriores)`);
-  const recentes = dados.movimentos.slice(-15, -novos.length || undefined).map(linhaMovimento);
-  const resumo = await resumir(
-    `${contextoProcesso(p, dados)}\n\nMovimentações anteriores (contexto):\n${recentes.join("\n") || "(nenhuma)"}\n\n` +
-    `NOVAS movimentações a resumir:\n${linhas.join("\n")}`,
-  );
+  const resumo = resumirMovimentos(novos);
   const titulo = novos.length === 1 ? "Nova movimentação" : `${novos.length} novas movimentações`;
   return {
     tipo: "movimento",
@@ -107,10 +94,7 @@ async function alertaMovimentos(p: Processo, dados: DadosProcesso, novos: Movime
 
 async function alertaComunicacao(p: Processo, dados: DadosProcesso | null, c: Comunicacao): Promise<NovoAlerta> {
   const titulo = `${c.tipo || "Comunicação"} publicada no DJEN`;
-  const resumo = await resumir(
-    `${contextoProcesso(p, dados)}\n\nComunicação publicada no Diário de Justiça Eletrônico Nacional em ${dataBR(c.data)}\n` +
-    `Tipo: ${c.tipo}\n${c.orgao ? `Órgão: ${c.orgao}\n` : ""}Texto:\n${c.texto || "(sem texto)"}`,
-  );
+  const resumo = resumirComunicacao(c);
   const detalhes = [`Publicada em ${dataBR(c.data)}`, c.orgao].filter(Boolean).join(" · ");
   return {
     tipo: "intimacao",
@@ -184,7 +168,7 @@ export async function verificarProcesso(db: SupabaseClient, p: Processo, opcoes:
     const ultimos = (dados?.movimentos ?? []).slice(-8);
     let situacao: string | null = null;
     if (dados && ultimos.length) {
-      situacao = await resumir(`${contextoProcesso(p, dados)}\n\nÚltimas movimentações:\n${ultimos.map(linhaMovimento).join("\n")}\n\nResuma a situação atual do processo.`);
+      situacao = situacaoAtual(dados, ultimos);
     }
     const ultimo = ultimos.at(-1);
     await enviarTelegram(chat,

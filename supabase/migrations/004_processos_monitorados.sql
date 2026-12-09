@@ -1,7 +1,7 @@
 -- ============================================================
 -- PlantãoCheck — Migração 004
 -- Monitoramento de processos: movimentações (DataJud/CNJ) e
--- intimações (DJEN), com alertas no Telegram e resumo por IA.
+-- intimações (DJEN), com alertas no Telegram e resumo automático.
 --
 -- Execute no SQL Editor do Supabase depois das migrações 001–003.
 -- É idempotente: pode ser executado novamente.

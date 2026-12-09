@@ -1676,9 +1676,9 @@ async function renderProcessos() {
     <div class="page-narrow">
       <header class="page-head">
         <h1>Processos monitorados</h1>
-        <p>Cadastre números de processos e receba no Telegram as novas movimentações (DataJud/CNJ) e intimações (Diário de Justiça Eletrônico Nacional), cada uma com um resumo em linguagem simples feito por IA.</p>
+        <p>Cadastre números de processos e receba no Telegram as novas movimentações (DataJud/CNJ) e intimações (Diário de Justiça Eletrônico Nacional), cada uma com um resumo automático em linguagem simples.</p>
       </header>
-      <div class="callout warn" style="margin-bottom:1rem">${icon('triangle-alert')}<span>As bases do CNJ podem atrasar dias em relação ao sistema do tribunal. Use os alertas como aviso, nunca como única fonte: confirme no sistema do tribunal e, para mandados, no BNMP. O texto das movimentações e intimações é enviado à IA (Anthropic) para gerar o resumo, que omite nomes, CPF e endereços.</span></div>
+      <div class="callout warn" style="margin-bottom:1rem">${icon('triangle-alert')}<span>As bases do CNJ podem atrasar dias em relação ao sistema do tribunal. Use os alertas como aviso, nunca como única fonte: confirme no sistema do tribunal e, para mandados, no BNMP. O resumo automático é gerado por regras e pode não captar tudo: leia sempre a íntegra.</span></div>
       <section class="card" id="tgCard"><div class="card-body"><div class="empty">${icon('loader-circle', 'spin')}Carregando…</div></div></section>
       <section class="card">
         <div class="card-head"><div><h2>Cadastrar processo</h2><p>Número no padrão CNJ (20 dígitos). Até 30 processos.</p></div></div>

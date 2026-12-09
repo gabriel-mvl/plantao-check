@@ -1,12 +1,13 @@
-# Monitoramento de processos (DataJud + DJEN + Telegram + IA)
+# Monitoramento de processos (DataJud + DJEN + Telegram)
 
-O usuário cadastra números de processos no app (**Processos monitorados**). O servidor verifica cada processo periodicamente e, quando há novidade, envia uma mensagem no Telegram com um resumo em linguagem simples gerado por IA. Os alertas também ficam visíveis no app.
+O usuário cadastra números de processos no app (**Processos monitorados**). O servidor verifica cada processo periodicamente e, quando há novidade, envia uma mensagem no Telegram com um resumo em linguagem simples. Os alertas também ficam visíveis no app.
 
 | Fonte | O que traz | Observações |
 |---|---|---|
 | [API Pública do DataJud (CNJ)](https://datajud-wiki.cnj.jus.br/api-publica/) | Classe, vara, assuntos e **movimentações** | Base com atraso de dias em relação ao tribunal; processos sigilosos não aparecem; a chave pública tem limite de consultas (HTTP 429) |
 | [DJEN — Diário de Justiça Eletrônico Nacional](https://comunica.pje.jus.br) | **Intimações**, citações e editais publicados | Bloqueia acessos de fora do Brasil: as funções rodam na região **sa-east-1 (São Paulo)** |
-| [Claude (Anthropic)](https://platform.claude.com) | Resumo em linguagem simples | Modelo padrão: Claude Opus 5.5, com esforço baixo. Sem chave configurada, os alertas saem sem resumo |
+
+**Resumo sem IA e sem custo.** O resumo é feito por regras no próprio servidor (`supabase/functions/_shared/resumo.ts`): traduz os nomes padronizados das movimentações do CNJ (mandado de prisão, recebimento da denúncia, sentença, audiência, arquivamento…) e procura no texto das intimações prazos, datas de audiência, mandados, decisões e sentenças. Nenhum dado vai para serviço de IA. Para incluir novos casos, acrescente regras em `REGRAS`.
 
 ## Como funciona
 
@@ -27,13 +28,7 @@ No **SQL Editor** do Supabase, execute [`supabase/migrations/004_processos_monit
 2. Escolha o nome (ex.: *PlantãoCheck Alertas*) e o usuário do bot, que precisa terminar em `bot` (ex.: `PlantaoCheckAlertasBot`).
 3. Guarde o **token** que o BotFather devolve. Ele dá controle total do bot: não compartilhe.
 
-### 3. Chave da API do Claude
-
-Crie uma chave em [platform.claude.com](https://platform.claude.com) → **API Keys** e cadastre um meio de pagamento.
-
-Custo estimado com o Claude Opus 5.5: cerca de US$ 0,01 a 0,02 por alerta. Para reduzir, defina o secret `RESUMO_MODEL=claude-haiku-5-5`, bem mais barato.
-
-### 4. Publicar as funções
+### 3. Publicar as funções
 
 No computador, na pasta do repositório, com Node.js instalado:
 
@@ -48,7 +43,7 @@ O arquivo `supabase/config.toml` já desliga a verificação automática de JWT 
 - `telegram-webhook`: segredo do webhook;
 - `monitorar-processos`: segredo do agendamento.
 
-### 5. Secrets das funções
+### 4. Secrets das funções
 
 Em **Edge Functions → Secrets** no painel, ou pela linha de comando:
 
@@ -57,19 +52,17 @@ npx supabase secrets set \
   TELEGRAM_BOT_TOKEN="token do BotFather" \
   TELEGRAM_BOT_USERNAME="PlantaoCheckAlertasBot" \
   TELEGRAM_WEBHOOK_SECRET="$(openssl rand -hex 24)" \
-  CRON_SECRET="$(openssl rand -hex 24)" \
-  ANTHROPIC_API_KEY="sua chave da Anthropic"
+  CRON_SECRET="$(openssl rand -hex 24)"
 ```
 
-Anote os valores de `TELEGRAM_WEBHOOK_SECRET` e `CRON_SECRET`: eles serão usados nos passos 6 e 7.
+Anote os valores de `TELEGRAM_WEBHOOK_SECRET` e `CRON_SECRET`: eles serão usados nos passos 5 e 6.
 
 Opcionais:
-- `RESUMO_MODEL`: modelo do resumo (padrão `claude-opus-5-5`).
 - `MONITOR_LOTE`: processos por execução (padrão 3).
 - `MONITOR_INTERVALO_H`: horas entre verificações (padrão 4).
 - `DATAJUD_API_KEY`: troque se o CNJ mudar a chave pública.
 
-### 6. Ligar o bot à função
+### 5. Ligar o bot à função
 
 Abra no navegador, substituindo `TOKEN` e `SEGREDO` (o valor de `TELEGRAM_WEBHOOK_SECRET`):
 
@@ -79,7 +72,7 @@ https://api.telegram.org/botTOKEN/setWebhook?url=https://chnrhbuwlmwcfkpukery.su
 
 A resposta deve ser `{"ok":true,"result":true,"description":"Webhook was set"}`.
 
-### 7. Agendamento
+### 6. Agendamento
 
 No **SQL Editor**:
 
@@ -103,6 +96,6 @@ Se aparecer *"DJEN recusou o acesso (HTTP 403)"*, a função não rodou em São 
 ## Privacidade
 
 - Cada usuário só vê os próprios processos e alertas (RLS).
-- Os números de processo e os textos públicos das movimentações e intimações são enviados à API da Anthropic para gerar o resumo. A instrução da IA proíbe repetir nomes, CPF, RG e endereços no resumo.
+- Os dados só circulam entre DataJud, DJEN, Supabase e Telegram. O resumo é gerado no próprio servidor, sem serviço de IA.
 - O Telegram recebe o número do processo, a vara, as movimentações e o resumo.
 - Para parar: remova o processo no app ou envie `/desconectar` ao bot.
