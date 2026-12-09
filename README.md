@@ -101,6 +101,7 @@ plantao-check/
 | **Pré-Atendimento** | Formulário de triagem para coleta inicial de dados da ocorrência antes da lavratura. |
 | **Códigos de ocorrência** | Tabela de naturezas do R.O./BOPM (PMESP/GCM), com busca. |
 | **Processos monitorados** | Cadastro de números de processos; alertas no Telegram com novas movimentações (API Pública do DataJud/CNJ) e intimações (DJEN), cada um com resumo em linguagem simples gerado por IA (Claude). Configuração em [docs/MONITORAMENTO-PROCESSOS.md](docs/MONITORAMENTO-PROCESSOS.md) |
+| **OSINT — fontes abertas** | 129 fontes de pesquisa em 14 categorias (buscadores, redes sociais, usuário/e-mail/telefone, imagens, mapas, empresas/CNPJ, justiça, transparência, veículos, domínios/IP, criptomoedas, vazamentos, procurados, guias), com foco no Brasil. Inclui **Pesquisa rápida**: digita-se nome, usuário, e-mail, telefone, CNPJ, domínio, IP ou carteira e abre-se a mesma busca em várias fontes. Inspirada no [QueryTool](https://github.com/osintshifu/querytool), de ORYON (nenhum código copiado). Catálogo em `js/osint.js` |
 | **Busca global** | `Ctrl + K` (ou `/`) procura em atalhos, checklists, e-mails, quesitos, artigos, códigos e links. |
 
 ---

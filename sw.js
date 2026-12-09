@@ -5,7 +5,7 @@
    - Supabase (dados e login): nunca passa pelo cache.
    ============================================================ */
 
-const VERSION = 'v4.5.0';
+const VERSION = 'v4.6.0';
 const CACHE_STATIC = 'plantaocheck-static-' + VERSION;
 
 const BASE = self.location.pathname.replace(/sw\.js$/, '');
@@ -16,7 +16,7 @@ const STATIC_ASSETS = [
   'vendor/supabase.js',
   'js/theme.js', 'js/icons.js', 'js/supabase.js', 'js/auth.js', 'js/app.js', 'js/catalog.js',
   'js/checklists.js', 'js/templates.js', 'js/templates-extra.js', 'js/artigos.js', 'js/quesitos.js', 'js/bopm.js',
-  'js/brasao.js', 'js/pcsp-units.js', 'js/pcsp-doc.js', 'js/pcsp-doc-certidao.js', 'js/pcsp-doc-fonar.js', 'js/pcsp-doc-extra.js',
+  'js/brasao.js', 'js/pcsp-units.js', 'js/pcsp-doc.js', 'js/pcsp-doc-certidao.js', 'js/pcsp-doc-fonar.js', 'js/pcsp-doc-extra.js', 'js/osint.js',
   'fonts/ibm-plex-sans-latin-wght-normal.woff2', 'fonts/ibm-plex-sans-latin-ext-wght-normal.woff2',
   'fonts/ibm-plex-mono-latin-400-normal.woff2', 'fonts/ibm-plex-mono-latin-500-normal.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/brasao-pcsp.png',

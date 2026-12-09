@@ -377,6 +377,7 @@ const ROUTES = [
   [/^\/bopm(?:\/(.+))?$/, renderBopmView],
   [/^\/ajustes$/, renderAjustes],
   [/^\/processos$/, renderProcessos],
+  [/^\/osint$/, renderOsint],
 ];
 
 function route() {
@@ -1380,6 +1381,106 @@ function renderBopmView(q) {
   if (q) renderBopm(q);
 }
 
+// ── OSINT ─────────────────────────────────────────────────────
+const OSINT_TAGS = { login: 'exige conta', pago: 'pago', captcha: 'captcha', app: 'aplicativo' };
+
+function renderOsint() {
+  setTitle('OSINT — fontes abertas');
+  const tipos = Object.entries(OSINT_BUSCAS);
+  const total = OSINT_CATEGORIAS.reduce((n, c) => n + c.links.length, 0);
+  view(`
+    <div class="page-narrow">
+      <header class="page-head">
+        <h1>OSINT — fontes abertas</h1>
+        <p>${total} fontes de pesquisa em ${OSINT_CATEGORIAS.length} categorias, com foco no Brasil. Todas abrem em nova aba, fora do PlantãoCheck.</p>
+      </header>
+      <div class="callout warn" style="margin-bottom:1rem">${icon('triangle-alert')}<span>Só fontes abertas: nada aqui substitui requisição, ofício ou ordem judicial. Os termos pesquisados vão para sites de terceiros, que podem registrá-los — evite dados sensíveis da vítima e, em investigação sigilosa, não acesse perfis do alvo com conta pessoal. Para usar como prova, preserve a página (captura com data e URL, Wayback Machine) e documente o caminho da pesquisa.</span></div>
+
+      <section class="card">
+        <div class="card-head"><div><h2>Pesquisa rápida</h2><p>Digite um dado e abra a mesma pesquisa em várias fontes de uma vez.</p></div></div>
+        <form class="card-body" id="osintForm" novalidate>
+          <div class="field"><span class="legend">Tipo de dado</span>
+            <div class="segmented osint-tipos" role="group" aria-label="Tipo de dado">
+              ${tipos.map(([k, d], i) => `<button type="button" data-action="osint-tipo" data-key="${k}" aria-pressed="${i === 0}">${esc(d.rotulo)}</button>`).join('')}
+            </div></div>
+          <div class="field"><label for="osintTermo" id="osintRotulo">${esc(tipos[0][1].rotulo)}</label>
+            <input type="text" id="osintTermo" autocomplete="off" placeholder="${esc(tipos[0][1].exemplo)}" /></div>
+          <div id="osintResultados" class="osint-res"></div>
+          <div class="osint-acoes hidden" id="osintAcoes">
+            <button type="button" class="btn" data-action="osint-abrir-todos">${icon('external-link', 'sm')}Abrir todos</button>
+            <span class="list-sub">O navegador pode pedir permissão para abrir várias abas.</span>
+          </div>
+        </form>
+      </section>
+
+      <div class="search-field" style="margin:1.25rem 0 .75rem">${icon('search', 'sm')}<input type="search" id="osintFiltro" placeholder="Filtrar fontes (ex.: placa, CNPJ, telegram)" autocomplete="off" aria-label="Filtrar fontes" /></div>
+      <nav class="osint-indice" aria-label="Categorias">${OSINT_CATEGORIAS.map((c) => `<a href="#/osint" data-action="osint-ir" data-key="${c.id}">${esc(c.nome)}</a>`).join('')}</nav>
+      <div id="osintLista">${OSINT_CATEGORIAS.map((c) => `
+        <section class="section osint-cat" id="osint-${c.id}">
+          <div class="section-head"><h2>${esc(c.nome)}</h2><p>${c.links.length}</p></div>
+          <div class="list">${c.links.map((l) => `
+            <a class="list-item osint-item" href="${esc(l.u)}" target="_blank" rel="noopener noreferrer" data-busca="${esc(norm(`${l.n} ${l.d} ${c.nome}`))}">
+              <span class="tile-icon" style="--cat:var(--cat-ferramentas)">${icon(c.icone)}</span>
+              <span class="grow"><div class="list-title">${esc(l.n)}${(l.t || []).map((t) => `<span class="badge-ext">${esc(OSINT_TAGS[t] || t)}</span>`).join('')}</div><div class="list-sub">${esc(l.d)}</div></span>
+              ${icon('external-link', 'sm')}
+            </a>`).join('')}</div>
+        </section>`).join('')}</div>
+      <p class="list-sub" id="osintVazio" hidden>Nenhuma fonte encontrada.</p>
+
+      <section class="card" style="margin-top:1.5rem">
+        <div class="card-body list-sub">
+          A Pesquisa rápida foi inspirada no <a href="https://github.com/osintshifu/querytool" target="_blank" rel="noopener noreferrer">QueryTool</a>, de ORYON, que reúne 178 fontes internacionais. Nenhum código daquele projeto foi copiado. Endereços de sites mudam com frequência; se algum link parar de funcionar, avise o administrador.
+        </div>
+      </section>
+    </div>`);
+
+  let tipo = tipos[0][0];
+  const termo = $('osintTermo');
+  const desenhar = () => {
+    const links = osintLinks(tipo, termo.value);
+    $('osintResultados').innerHTML = links.length ? `<div class="list">${links.map((l) => `
+      <a class="list-item" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">
+        <span class="grow"><div class="list-title">${esc(l.nome)}</div></span>${icon('external-link', 'sm')}
+      </a>`).join('')}</div>` : '';
+    $('osintAcoes').classList.toggle('hidden', !links.length);
+  };
+  termo.addEventListener('input', desenhar);
+  $('osintForm').addEventListener('submit', (e) => e.preventDefault());
+  $('osintForm').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-action]');
+    if (!b) return;
+    if (b.dataset.action === 'osint-tipo') {
+      tipo = b.dataset.key;
+      $('osintForm').querySelectorAll('[data-action="osint-tipo"]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      $('osintRotulo').textContent = OSINT_BUSCAS[tipo].rotulo;
+      termo.placeholder = OSINT_BUSCAS[tipo].exemplo;
+      desenhar();
+      termo.focus();
+    } else if (b.dataset.action === 'osint-abrir-todos') {
+      osintLinks(tipo, termo.value).forEach((l) => window.open(l.url, '_blank', 'noopener'));
+    }
+  });
+  document.querySelector('.osint-indice').addEventListener('click', (e) => {
+    const a = e.target.closest('[data-action="osint-ir"]');
+    if (!a) return;
+    e.preventDefault();
+    document.getElementById('osint-' + a.dataset.key)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('osintFiltro').addEventListener('input', (e) => {
+    const toks = norm(e.target.value).trim().split(/\s+/).filter(Boolean);
+    let algum = false;
+    document.querySelectorAll('.osint-cat').forEach((sec) => {
+      let n = 0;
+      sec.querySelectorAll('.osint-item').forEach((it) => {
+        const ok = toks.every((t) => it.dataset.busca.includes(t));
+        it.hidden = !ok; if (ok) n++;
+      });
+      sec.hidden = !n; if (n) algum = true;
+    });
+    $('osintVazio').hidden = algum;
+  });
+}
+
 // ── AJUSTES ───────────────────────────────────────────────────
 function renderAjustes() {
   setTitle('Ajustes');
@@ -1757,6 +1858,7 @@ function buildPaletteIndex() {
   QUESITOS.forEach((q) => idx.push({ group: 'Quesitos', icon: 'microscope', cat: 'ferramentas', title: q.crime, sub: q.artigo || 'Quesitos periciais', extra: q.grupos.map((g) => g.itens.join(' ')).join(' '), run: () => { location.hash = '#/quesitos/' + q.id; } }));
   ARTIGOS.forEach((c) => c.itens.forEach((it, i) => idx.push({ group: 'Legislação', icon: 'scale', cat: 'ferramentas', title: `${it.artigo} — ${it.titulo}`, sub: c.nome, extra: it.texto, run: () => { location.hash = `#/legislacao/${c.id}/${i}`; } })));
   BOPM_CODIGOS.forEach((g) => g.codigos.forEach((c) => idx.push({ group: 'Códigos de ocorrência', icon: 'list-ordered', cat: 'ferramentas', title: `${c.codigo} — ${c.descricao}`, sub: g.grupo, run: () => { location.hash = '#/bopm/' + c.codigo; } })));
+  OSINT_CATEGORIAS.forEach((c) => c.links.forEach((l) => idx.push({ group: 'OSINT', icon: 'external-link', cat: 'ferramentas', title: l.n, sub: `${c.nome} — ${l.d}`, run: () => window.open(l.u, '_blank', 'noopener') })));
   LINKS.forEach((l) => idx.push({ group: 'Links', icon: l.internal ? 'lock' : 'external-link', cat: 'links', title: l.name, sub: l.desc, run: () => window.open(l.href, '_blank', 'noopener') }));
   idx.forEach((e) => { e._t = norm(e.title); e._h = norm(`${e.title} ${e.sub} ${e.extra || ''}`); });
   return idx;
