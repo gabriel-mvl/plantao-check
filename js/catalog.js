@@ -43,6 +43,10 @@ const CATALOG = [
   // Consulta e ferramentas
   { id: 'processos', cat: 'ferramentas', icon: 'bell', title: 'Processos monitorados', sub: 'Movimentações e intimações no Telegram, com resumo automático', action: { route: '/processos' } },
   { id: 'osint', cat: 'ferramentas', icon: 'user-search', title: 'OSINT — fontes abertas', sub: 'Pesquisa rápida e links por categoria para investigação', action: { route: '/osint' } },
+  { id: 'osint-captura', cat: 'ferramentas', icon: 'fingerprint', title: 'Captura de evidência digital', sub: 'Hash SHA-256, Wayback e termo de captura', action: { route: '/osint/captura' } },
+  { id: 'osint-provedor', cat: 'ferramentas', icon: 'server', title: 'Provedor por IP ou domínio', sub: 'Quem responde pelo IP, site ou e-mail; ofício pronto', action: { route: '/osint/provedor' } },
+  { id: 'osint-plataformas', cat: 'ferramentas', icon: 'gavel', title: 'Requisições às plataformas', sub: 'Canais oficiais, preservação e emergência', action: { route: '/osint/plataformas' } },
+  { id: 'osint-metadados', cat: 'ferramentas', icon: 'image', title: 'Metadados de foto e vídeo', sub: 'Data, aparelho e GPS, sem enviar o arquivo', action: { route: '/osint/metadados' } },
   { id: 'emails', cat: 'ferramentas', icon: 'mail', title: 'Modelos de e-mail', sub: 'Comunicações institucionais prontas', action: { route: '/emails' } },
   { id: 'quesitos', cat: 'ferramentas', icon: 'microscope', title: 'Quesitos periciais', sub: 'Manual da PCSP por tipo de crime', action: { route: '/quesitos' } },
   { id: 'legislacao', cat: 'ferramentas', icon: 'scale', title: 'Legislação', sub: 'CP, CPP e leis especiais mais usadas', action: { route: '/legislacao' } },

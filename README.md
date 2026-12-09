@@ -102,6 +102,10 @@ plantao-check/
 | **Códigos de ocorrência** | Tabela de naturezas do R.O./BOPM (PMESP/GCM), com busca. |
 | **Processos monitorados** | Cadastro de números de processos; alertas no Telegram com novas movimentações (API Pública do DataJud/CNJ) e intimações (DJEN), cada um com resumo em linguagem simples gerado por regras, sem IA e sem custo. Configuração em [docs/MONITORAMENTO-PROCESSOS.md](docs/MONITORAMENTO-PROCESSOS.md) |
 | **OSINT — fontes abertas** | 129 fontes de pesquisa em 14 categorias (buscadores, redes sociais, usuário/e-mail/telefone, imagens, mapas, empresas/CNPJ, justiça, transparência, veículos, domínios/IP, criptomoedas, vazamentos, procurados, guias), com foco no Brasil. Inclui **Pesquisa rápida**: digita-se nome, usuário, e-mail, telefone, CNPJ, domínio, IP ou carteira e abre-se a mesma busca em várias fontes. Inspirada no [QueryTool](https://github.com/osintshifu/querytool), de ORYON (nenhum código copiado). Catálogo em `js/osint.js` |
+| **Captura de evidência digital** | Calcula o hash SHA-256 dos prints, vídeos e PDFs no próprio aparelho, busca cópia no Wayback Machine e gera o termo de captura e preservação (arts. 158-A a 158-F do CPP). Inclui conferência de hash. `js/osint-ferramentas.js` |
+| **Provedor por IP, domínio ou e-mail** | Consulta RDAP (Registro.br, LACNIC, ARIN etc.), ipinfo.io e DNS do Google direto do navegador: titular, CNPJ, ASN, contato de abuso, hospedagem, servidor de e-mail. Converte fuso (UTC/Brasília), alerta sobre CGNAT e porta lógica e gera ofício de dados cadastrais e representação (art. 22 do Marco Civil). |
+| **Requisições às plataformas** | Canais oficiais para autoridades (Meta, WhatsApp, Google, Apple, Microsoft, TikTok, X, Telegram, Discord e outros), quadro do que exige ordem judicial e gerador de pedido de preservação, dados cadastrais e emergência. |
+| **Metadados de foto e vídeo** | Lê EXIF (data original, aparelho, software, GPS) com a biblioteca exifr (MIT, em `vendor/`) e metadados de vídeo MP4/MOV, sem enviar o arquivo. Gera relatório com hash. |
 | **Busca global** | `Ctrl + K` (ou `/`) procura em atalhos, checklists, e-mails, quesitos, artigos, códigos e links. |
 
 ---

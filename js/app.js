@@ -378,6 +378,10 @@ const ROUTES = [
   [/^\/ajustes$/, renderAjustes],
   [/^\/processos$/, renderProcessos],
   [/^\/osint$/, renderOsint],
+  [/^\/osint\/captura$/, renderCaptura],
+  [/^\/osint\/provedor$/, renderProvedor],
+  [/^\/osint\/plataformas$/, renderPlataformas],
+  [/^\/osint\/metadados$/, renderMetadados],
 ];
 
 function route() {
@@ -1395,6 +1399,8 @@ function renderOsint() {
         <p>${total} fontes de pesquisa em ${OSINT_CATEGORIAS.length} categorias, com foco no Brasil. Todas abrem em nova aba, fora do PlantãoCheck.</p>
       </header>
       <div class="callout warn" style="margin-bottom:1rem">${icon('triangle-alert')}<span>Só fontes abertas: nada aqui substitui requisição, ofício ou ordem judicial. Os termos pesquisados vão para sites de terceiros, que podem registrá-los — evite dados sensíveis da vítima e, em investigação sigilosa, não acesse perfis do alvo com conta pessoal. Para usar como prova, preserve a página (captura com data e URL, Wayback Machine) e documente o caminho da pesquisa.</span></div>
+
+      ${osintFerramentasHtml()}
 
       <section class="card">
         <div class="card-head"><div><h2>Pesquisa rápida</h2><p>Digite um dado e abra a mesma pesquisa em várias fontes de uma vez.</p></div></div>
