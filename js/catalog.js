@@ -5,6 +5,7 @@
 
 const CATEGORIES = {
   plantao:     { label: 'Plantão',            color: 'var(--cat-plantao)' },
+  digital:     { label: 'Investigação digital', color: 'var(--cat-digital)' },
   documentos:  { label: 'Documentos oficiais', color: 'var(--cat-docs)' },
   modelos:     { label: 'Modelos de texto',    color: 'var(--cat-modelos)' },
   ferramentas: { label: 'Consulta e ferramentas', color: 'var(--cat-ferramentas)' },
@@ -12,6 +13,12 @@ const CATEGORIES = {
 
 // action: { route } navega · { doc } abre documento · { template } abre modelo · { href } abre em nova aba
 const CATALOG = [
+  // Investigação digital
+  { id: 'osint-captura', cat: 'digital', icon: 'fingerprint', title: 'Registro de evidência digital', sub: 'Conteúdo da internet, arquivos entregues ou tela de celular, com hash e termo', action: { route: '/digital/evidencia' } },
+  { id: 'osint-provedor', cat: 'digital', icon: 'server', title: 'Provedor por IP, domínio ou e-mail', sub: 'Quem responde pelo acesso; ofício, representação e relatório em PDF', action: { route: '/digital/provedor' } },
+  { id: 'osint-metadados', cat: 'digital', icon: 'image', title: 'Metadados e sinais de IA', sub: 'Data, aparelho, GPS, edição e marcas de imagem gerada por IA', action: { route: '/digital/metadados' } },
+  { id: 'osint-plataformas', cat: 'digital', icon: 'gavel', title: 'Requisições às plataformas', sub: 'Canais oficiais, preservação, cadastro e emergência', action: { route: '/digital/plataformas' } },
+  { id: 'osint', cat: 'digital', icon: 'user-search', title: 'OSINT — fontes abertas', sub: 'Pesquisa rápida e 129 fontes por categoria', action: { route: '/osint' } },
   // Plantão
   { id: 'checklists', cat: 'plantao', icon: 'list-checks', title: 'Checklists de ocorrência', sub: 'Passo a passo por tipo de ocorrência', action: { route: '/checklists' } },
   { id: 'historico', cat: 'plantao', icon: 'history', title: 'Histórico', sub: 'Checklists salvos na sua conta', action: { route: '/historico' } },
@@ -42,11 +49,6 @@ const CATALOG = [
 
   // Consulta e ferramentas
   { id: 'processos', cat: 'ferramentas', icon: 'bell', title: 'Processos monitorados', sub: 'Movimentações e intimações no Telegram, com resumo automático', action: { route: '/processos' } },
-  { id: 'osint', cat: 'ferramentas', icon: 'user-search', title: 'OSINT — fontes abertas', sub: 'Pesquisa rápida e links por categoria para investigação', action: { route: '/osint' } },
-  { id: 'osint-captura', cat: 'ferramentas', icon: 'fingerprint', title: 'Captura de evidência digital', sub: 'Hash SHA-256, Wayback e termo de captura', action: { route: '/osint/captura' } },
-  { id: 'osint-provedor', cat: 'ferramentas', icon: 'server', title: 'Provedor por IP ou domínio', sub: 'Quem responde pelo IP, site ou e-mail; ofício pronto', action: { route: '/osint/provedor' } },
-  { id: 'osint-plataformas', cat: 'ferramentas', icon: 'gavel', title: 'Requisições às plataformas', sub: 'Canais oficiais, preservação e emergência', action: { route: '/osint/plataformas' } },
-  { id: 'osint-metadados', cat: 'ferramentas', icon: 'image', title: 'Metadados de foto e vídeo', sub: 'Data, aparelho e GPS, sem enviar o arquivo', action: { route: '/osint/metadados' } },
   { id: 'emails', cat: 'ferramentas', icon: 'mail', title: 'Modelos de e-mail', sub: 'Comunicações institucionais prontas', action: { route: '/emails' } },
   { id: 'quesitos', cat: 'ferramentas', icon: 'microscope', title: 'Quesitos periciais', sub: 'Manual da PCSP por tipo de crime', action: { route: '/quesitos' } },
   { id: 'legislacao', cat: 'ferramentas', icon: 'scale', title: 'Legislação', sub: 'CP, CPP e leis especiais mais usadas', action: { route: '/legislacao' } },
