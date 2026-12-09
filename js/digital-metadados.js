@@ -469,7 +469,7 @@ function mdVeredito(it) {
   return { classe: '', titulo: 'Nenhuma marca de IA encontrada no arquivo', resumo: 'Isso não comprova autenticidade: marcas são facilmente removidas (inclusive por WhatsApp e redes sociais) e marcas d’água invisíveis, como o SynthID do Google, não são detectáveis aqui.' };
 }
 
-const MD_AVISO_IA = 'A ferramenta procura marcas gravadas nos metadados (IPTC, C2PA/Content Credentials, parâmetros de Stable Diffusion e ComfyUI, nomes de geradores). Não analisa o conteúdo visual. Em caso relevante, encaminhe o arquivo original para exame pericial.';
+const MD_AVISO_IA = 'A ferramenta procura marcas gravadas nos metadados (IPTC, C2PA/Content Credentials, parâmetros de Stable Diffusion e ComfyUI, nomes de geradores). Não analisa o conteúdo visual. Em caso relevante, recomenda-se o exame pericial do arquivo original.';
 
 function mdCartao(it, i) {
   if (it.erro) return `<section class="card"><div class="card-body"><div class="callout warn">${icon('triangle-alert')}<span>${esc(it.file.name)}: ${esc(it.erro)}</span></div></div></section>`;
@@ -547,9 +547,33 @@ function mdImprimir() {
         ${it.ela ? `<td style="vertical-align:top;text-align:center;font-size:8pt"><img src="${it.ela}" style="max-width:300px;max-height:300px" /><br>Análise de nível de erro (ELA)</td>` : ''}
       </tr></table>` : ''}
     </div>`).join('');
+  const P = (t, est = '') => `<p style="text-align:justify;margin:0 0 6pt;${est}">${t}</p>`;
+  const H = (t) => `<p style="margin:12pt 0 5pt"><strong>${t}</strong></p>`;
+  const li = (itens) => `<ol style="margin:0 0 8pt 14pt;padding:0;font-size:9.5pt;text-align:justify">${itens.map((t) => `<li style="margin:0 0 3pt">${t}</li>`).join('')}</ol>`;
+  const comEla = MD.itens.some((it) => it.ela), comEnd = MD.itens.some((it) => it.endereco);
+  const metodo = li([
+    '<strong>Integridade.</strong> Cálculo do hash SHA-256 sobre o conteúdo integral de cada arquivo, pela interface criptográfica do próprio navegador (Web Crypto API).',
+    '<strong>Formato.</strong> Identificação do formato real pela assinatura binária do arquivo (bytes iniciais) e comparação com a extensão do nome.',
+    '<strong>Metadados.</strong> Leitura dos blocos EXIF, XMP, IPTC e ICC das imagens com a biblioteca de código aberto exifr (versão 7.1.3) e, em vídeos MP4/MOV, do cabeçalho de criação (átomo “mvhd”) e dos metadados QuickTime.',
+    '<strong>Sinais de edição.</strong> Verificação do campo “Software”, de divergência entre datas de criação e modificação, da proporção da miniatura embutida em relação à imagem, da qualidade JPEG estimada pela tabela de quantização (método da biblioteca libjpeg) e de indícios de captura de tela.',
+    '<strong>Sinais de inteligência artificial.</strong> Busca, no início (até 4 MB) e no final (1 MB) do arquivo, de: (a) campo IPTC “digitalSourceType” com os valores do vocabulário IPTC para mídia gerada por IA; (b) manifesto de credenciais de conteúdo C2PA e o programa gerador nele declarado; (c) blocos de texto PNG com parâmetros de geração (Stable Diffusion, ComfyUI); (d) nomes de geradores de imagem e de aplicativos de edição com recursos de IA. O resultado é classificado em “marcas de IA encontradas”, “indícios” ou “nenhuma marca”.',
+    ...(comEla ? ['<strong>Análise de nível de erro (ELA).</strong> Recompressão da imagem em JPEG com qualidade de 90% e ampliação (18 vezes) da diferença entre a imagem e sua recompressão, para apoio visual.'] : []),
+    ...(comEnd ? ['<strong>Endereço aproximado.</strong> Consulta das coordenadas GPS ao serviço público Nominatim, do OpenStreetMap, a pedido do usuário. O arquivo não foi enviado.'] : []),
+    ...(MD.incluirArquivo ? ['<strong>Reprodução.</strong> Cópia reduzida de cada imagem (ou quadro de vídeo), gerada apenas para visualização neste relatório.'] : []),
+  ]);
+  const notas = `<div style="margin-top:18pt;border-top:1px solid #000;padding-top:6pt;font-size:8.5pt">
+    <p style="margin:0 0 4pt"><strong>Notas sobre a ferramenta</strong></p>
+    <ul style="margin:0 0 0 14pt;padding:0;text-align:justify">
+      <li>Relatório gerado pela ferramenta “Metadados e sinais de IA” do PlantãoCheck, aplicativo web de apoio operacional independente. A análise é feita no próprio navegador do usuário; os arquivos não são enviados a servidores.</li>
+      <li>A ferramenta examina apenas marcas gravadas no arquivo (metadados e manifestos). Não analisa o conteúdo visual da imagem. A ausência de marcas não comprova autenticidade: elas são facilmente removidas, inclusive por aplicativos de mensagem e redes sociais, e marcas d’água invisíveis (como o SynthID, do Google) não são detectáveis por este método.</li>
+      <li>A qualidade JPEG é estimativa, e a análise de nível de erro é apoio visual, não prova de manipulação.</li>
+      <li>Em caso relevante, recomenda-se o encaminhamento do arquivo original para exame pericial.</li>
+    </ul></div>`;
   OF.imprimir('Relatório de análise de metadados e sinais de manipulação',
-    `<p style="text-align:justify;margin:0 0 10pt">Análise realizada em ${esc(OF.dataHora(new Date()))} por ${esc(ass.nome || '[nome]')}, ${esc(ass.cargo || '[cargo]')}, com leitura local dos arquivos no aparelho, sem envio a terceiros. O hash SHA-256 identifica cada arquivo analisado.</p>`
+    P(`Análise realizada em ${esc(OF.dataHora(new Date()))} (horário de Brasília) por ${esc(ass.nome || '[nome]')}, ${esc(ass.cargo || '[cargo]')}, por meio da ferramenta “Metadados e sinais de IA” do PlantãoCheck, com leitura local de ${MD.itens.length} arquivo(s) no próprio aparelho, sem envio a terceiros.`)
+    + H('1. Metodologia') + metodo
+    + H('2. Resultados por arquivo')
     + blocos
-    + `<p style="text-align:justify;font-size:9pt;margin:8pt 0 0">${esc(MD_AVISO_IA)} A ausência de marcas não comprova autenticidade.</p>`
-    + `<div style="margin-top:28pt;text-align:center">________________________________<br><strong>${esc(ass.nome || '[nome]')}</strong><br>${esc(ass.cargo || '[cargo]')}</div>`);
+    + `<div style="margin-top:28pt;text-align:center;page-break-inside:avoid">________________________________<br><strong>${esc(ass.nome || '[nome]')}</strong><br>${esc(ass.cargo || '[cargo]')}</div>`
+    + notas);
 }
