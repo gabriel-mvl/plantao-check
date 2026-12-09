@@ -157,6 +157,29 @@ function mdTextosPng(b) {
   return out;
 }
 
+/** Lê um texto CBOR logo após a chave (formato do manifesto C2PA). */
+function mdCborTexto(txt, pos) {
+  const c = txt.charCodeAt(pos);
+  let len = -1, ini = pos + 1;
+  if (c >= 0x60 && c <= 0x77) len = c - 0x60;
+  else if (c === 0x78) { len = txt.charCodeAt(pos + 1); ini = pos + 2; }
+  if (len < 1) return '';
+  const v = txt.slice(ini, ini + len);
+  return /^[\x20-\x7e]+$/.test(v) ? v.trim() : '';
+}
+/** Nome do programa que gerou o manifesto C2PA (claim_generator ou claim_generator_info.name). */
+function mdC2paGerador(txt) {
+  const nomes = [];
+  let i = txt.indexOf('claim_generator_info');
+  if (i >= 0) {
+    const j = txt.indexOf('name', i + 20);
+    if (j > 0 && j - i < 80) { const n = mdCborTexto(txt, j + 4); if (n) nomes.push(n); }
+  }
+  const re = /claim_generator(?!_info)/g; let m;
+  while ((m = re.exec(txt)) && nomes.length < 3) { const n = mdCborTexto(txt, m.index + 15); if (n && !nomes.includes(n)) nomes.push(n); }
+  return nomes.join('; ');
+}
+
 function mdSinaisIA(txt, strings, png = {}) {
   const sinais = [];
   const add = (nivel, texto) => { if (!sinais.some((s) => s.texto === texto)) sinais.push({ nivel, texto }); };
@@ -166,7 +189,7 @@ function mdSinaisIA(txt, strings, png = {}) {
 
   const c2pa = /c2pa/i.test(strings) && /jumb|jumd|c2pa\.claim|c2pa\.manifest/i.test(txt);
   if (c2pa) {
-    const ger = (txt.match(/claim_generator.{0,3}?([A-Za-z][\x20-\x7e]{2,80})/) || [])[1]?.replace(/[^\x20-\x7e]/g, '').trim();
+    const ger = mdC2paGerador(txt);
     add('info', `Credenciais de conteúdo (C2PA) presentes${ger ? ` — gerador declarado: “${ger}”` : ''}. Confira o histórico completo no verificador oficial.`);
   }
   const par = png.parameters || '';
@@ -514,8 +537,8 @@ function mdTexto(it) {
 function mdImprimir() {
   const ass = OF.assinatura();
   const blocos = MD.itens.map((it) => `
-    <div style="border:1px solid #000;padding:6pt;margin:0 0 10pt;page-break-inside:avoid">
-      ${MD.incluirArquivo ? (it.previa ? `<div style="text-align:center;margin:0 0 6pt"><img src="${it.previa.src}" style="max-width:100%;max-height:9cm;border:1px solid #999" /><br>
+    <div style="border-top:1px solid #000;padding:8pt 0 0;margin:0 0 12pt">
+      ${MD.incluirArquivo ? (it.previa ? `<div style="text-align:center;margin:0 0 6pt;page-break-inside:avoid;break-inside:avoid"><img src="${it.previa.src}" style="max-width:100%;max-height:9cm;border:1px solid #999" /><br>
         <span style="font-size:8pt">${it.previa.quadro != null ? `Quadro do vídeo em ${it.previa.quadro.toFixed(1).replace('.', ',')} s. ` : ''}Reprodução do arquivo analisado (cópia reduzida para visualização; a integridade refere-se ao arquivo original, identificado pelo hash SHA-256).</span></div>`
         : `<p style="font-size:8.5pt;margin:0 0 6pt;font-style:italic">Visualização do arquivo indisponível neste navegador (formato ${esc(it.formato?.fmt || 'desconhecido')}).</p>`) : ''}
       <pre style="white-space:pre-wrap;font-family:Arial,sans-serif;font-size:9.5pt;margin:0">${esc(mdTexto(it))}</pre>
