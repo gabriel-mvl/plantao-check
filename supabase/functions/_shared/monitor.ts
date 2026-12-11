@@ -161,7 +161,7 @@ export async function verificarProcesso(db: SupabaseClient, p: Processo, opcoes:
     }, { onConflict: "processo_id,tipo,referencia", ignoreDuplicates: true }).select("id");
     if (error) { erros.push(`Gravar alerta: ${error.message}`); continue; }
     if (!gravado?.length) continue; // já existia
-    if (chat && await enviarTelegram(chat, a.telegram)) {
+    if (chat && await enviarTelegram(chat, a.telegram, [[{ text: "Ver processo e opções", callback_data: `p:v:${p.id}` }]])) {
       await db.from("alertas_processo").update({ enviado_telegram: true }).eq("id", gravado[0].id);
     }
   }

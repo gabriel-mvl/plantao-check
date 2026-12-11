@@ -1,33 +1,16 @@
 // Função chamada pelo app (usuário logado):
 //   consultar, adicionar, verificar, telegram_vincular, telegram_testar, telegram_desvincular
-import { aliasDatajud, formatarNumero, numeroValido, somenteDigitos } from "../_shared/cnj.ts";
+import { formatarNumero } from "../_shared/cnj.ts";
+import { emSegundoPlano, validarNumero } from "../_shared/cadastro.ts";
 import { consultarDatajud } from "../_shared/datajud.ts";
 import { admin, EMAIL_PERMITIDO, type Processo, verificarProcesso } from "../_shared/monitor.ts";
 import { enviarTelegram } from "../_shared/telegram.ts";
 import { CORS, json } from "../_shared/http.ts";
 
-declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
-
-/** Roda a verificação em segundo plano: a consulta ao CNJ pode passar de 1 minuto. */
-function emSegundoPlano(tarefa: Promise<unknown>): boolean {
-  const t = tarefa.catch((e) => console.error("verificação:", e));
-  if (typeof EdgeRuntime !== "undefined") { EdgeRuntime.waitUntil(t); return true; }
-  return false;
-}
-
 function codigoAleatorio(): string {
   const alfabeto = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return [...bytes].map((b) => alfabeto[b % alfabeto.length]).join("");
-}
-
-function validarNumero(valor: unknown): { numero: string; alias: string } | { erro: string } {
-  const numero = somenteDigitos(valor);
-  if (numero.length !== 20) return { erro: "O número do processo deve ter 20 dígitos (padrão CNJ)." };
-  if (!numeroValido(numero)) return { erro: "Número de processo inválido: confira os dígitos." };
-  const alias = aliasDatajud(numero);
-  if (!alias) return { erro: "Este tribunal não está disponível na API pública do DataJud." };
-  return { numero, alias };
 }
 
 Deno.serve(async (req) => {

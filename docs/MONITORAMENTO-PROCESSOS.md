@@ -58,6 +58,7 @@ npx supabase secrets set \
 Anote os valores de `TELEGRAM_WEBHOOK_SECRET` e `CRON_SECRET`: eles serão usados nos passos 5 e 6.
 
 Opcionais:
+- `APP_URL`: endereço do app (padrão `https://gabriel-mvl.github.io/plantao-check/`), usado nos botões e no brasão dos relatórios.
 - `MONITOR_LOTE`: processos por execução (padrão 3).
 - `MONITOR_INTERVALO_H`: horas entre verificações (padrão 4).
 - `DATAJUD_API_KEY`: troque se o CNJ mudar a chave pública.
@@ -67,8 +68,10 @@ Opcionais:
 Abra no navegador, substituindo `TOKEN` e `SEGREDO` (o valor de `TELEGRAM_WEBHOOK_SECRET`):
 
 ```
-https://api.telegram.org/botTOKEN/setWebhook?url=https://chnrhbuwlmwcfkpukery.supabase.co/functions/v1/telegram-webhook&secret_token=SEGREDO
+https://api.telegram.org/botTOKEN/setWebhook?url=https://chnrhbuwlmwcfkpukery.supabase.co/functions/v1/telegram-webhook&secret_token=SEGREDO&allowed_updates=["message","callback_query"]
 ```
+
+`allowed_updates` precisa incluir `callback_query`, senão os botões do bot não respondem. Os comandos do menu (`/menu`, `/processos`…) são registrados pela própria função.
 
 A resposta deve ser `{"ok":true,"result":true,"description":"Webhook was set"}`.
 
@@ -84,6 +87,26 @@ No **SQL Editor**:
 
 Para acompanhar: `select * from cron.job_run_details order by start_time desc limit 20;` e os logs de cada função em **Edge Functions → Logs**.
 
+## Funções do bot
+
+Disponíveis para quem conectou o Telegram ao app:
+
+| Comando | O que faz |
+|---|---|
+| `/menu` | Menu com botões |
+| `/processos` | Lista os processos; cada um mostra as últimas movimentações e os botões Verificar agora, Pausar/Retomar e Remover |
+| `/acompanhar número apelido` | Cadastra um processo (ou só cole o número) |
+| `/ip` alvo | Titular, CNPJ, contato de abuso e hospedagem de IP, domínio ou e-mail, com relatório em PDF (fontes, SHA-256 e QR codes) |
+| `/buscar` termo | Links de pesquisa OSINT para o tipo detectado (nome, usuário, e-mail, telefone, CNPJ…) |
+| `/midia` | Envie foto ou vídeo **como arquivo**: hash SHA-256, metadados, GPS e sinais de IA, com relatório em PDF (até 20 MB) |
+| `/desconectar` | Desfaz o vínculo |
+
+Texto solto também funciona: o bot reconhece número de processo, IP, domínio e e-mail e oferece as opções.
+
+As regras de análise de mídia e os links OSINT são os mesmos do app: `js/midia-nucleo.js` e `js/osint.js` são copiados para `supabase/functions/_shared/gerado/` por `node scripts/sincronizar-bot.mjs`. Rode o script e reimplante as funções sempre que alterar esses arquivos.
+
+Avatar do bot: no @BotFather, `/setuserpic` → escolha o bot → envie `icons/bot-avatar-640.png`.
+
 ## Teste
 
 1. No app, abra **Processos monitorados** → **Conectar Telegram** → **Abrir o Telegram** → **Iniciar**.
@@ -98,4 +121,5 @@ Se aparecer *"DJEN recusou o acesso (HTTP 403)"*, a função não rodou em São 
 - Cada usuário só vê os próprios processos e alertas (RLS).
 - Os dados só circulam entre DataJud, DJEN, Supabase e Telegram. O resumo é gerado no próprio servidor, sem serviço de IA.
 - O Telegram recebe o número do processo, a vara, as movimentações e o resumo.
+- Nas ferramentas do bot, o termo pesquisado e os arquivos enviados passam pelos servidores do Telegram e do Supabase. Os arquivos são analisados em memória e não são guardados. Em investigação sigilosa, prefira as mesmas ferramentas no app, que rodam no aparelho.
 - Para parar: remova o processo no app ou envie `/desconectar` ao bot.
