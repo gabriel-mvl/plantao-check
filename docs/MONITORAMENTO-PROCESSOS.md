@@ -98,15 +98,19 @@ Disponíveis para quem conectou o Telegram ao app:
 | `/acompanhar número apelido` | Cadastra um processo (ou só cole o número) |
 | `/ip` alvo | Titular, CNPJ, contato de abuso e hospedagem de IP, domínio ou e-mail, com relatório em PDF (fontes, SHA-256 e QR codes) |
 | `/contas` e-mail | Em quais de ~200 sites o e-mail tem cadastro, vazamentos, infostealer e perfis públicos, com relatório em PDF |
+| `/usuario` apelido | Em quais de ~650 sites o nome de usuário tem perfil (base do Maigret), com relatório em PDF |
+| `/telefone` número | DDD, região, tipo de linha, pesquisas e link para o ofício à operadora no app |
 | `/buscar` termo | Links de pesquisa OSINT para o tipo detectado (nome, usuário, e-mail, telefone, CNPJ…) |
 | `/midia` | Envie foto ou vídeo **como arquivo**: hash SHA-256, metadados, GPS e sinais de IA, com relatório em PDF (até 20 MB) |
 | `/desconectar` | Desfaz o vínculo |
 
-Texto solto também funciona: o bot reconhece número de processo, IP, domínio e e-mail e oferece as opções.
+Texto solto também funciona: o bot reconhece número de processo, IP, domínio, e-mail, telefone e @usuário e oferece as opções.
 
 As regras de análise de mídia e os links OSINT são os mesmos do app: `js/midia-nucleo.js` e `js/osint.js` são copiados para `supabase/functions/_shared/gerado/` por `node scripts/sincronizar-bot.mjs`. Rode o script e reimplante as funções sempre que alterar esses arquivos.
 
-A verificação de contas (`/contas` e a tela *Contas vinculadas a e-mail* do app, função `contas-email`) usa as definições de sites do [MailAccess](https://github.com/KatrielMoses/MailAccess) (MIT) em `supabase/functions/_shared/gerado/contas-sites.json`. Para atualizar: baixe o pacote (`pip download --no-deps --no-binary :all: mailaccess`), extraia e rode `node scripts/importar-mailaccess.mjs mailaccess-X.Y.Z/data X.Y.Z`. Ficam de fora as verificações que enviam e-mail ao titular ou dependem de lógica própria em Python. Limite: 8 verificações por usuário a cada 10 minutos.
+A verificação de contas (`/contas` e a tela *Contas vinculadas a e-mail* do app, função `contas-email`) usa as definições de sites do [MailAccess](https://github.com/KatrielMoses/MailAccess) (MIT) em `supabase/functions/_shared/gerado/contas-sites.json`. Para atualizar: baixe o pacote (`pip download --no-deps --no-binary :all: mailaccess`), extraia e rode `node scripts/importar-mailaccess.mjs mailaccess-X.Y.Z/data X.Y.Z`. Ficam de fora as verificações que enviam e-mail ao titular ou dependem de lógica própria em Python. Limite: 8 verificações por usuário a cada 10 minutos (e-mail e nome de usuário somados).
+
+A busca por nome de usuário (`/usuario` e a tela *Perfis por nome de usuário*, mesma função `contas-email` com `{"tipo":"usuario","valor":"apelido"}`) usa a base de sites do [Maigret](https://github.com/soxoj/maigret) (MIT) em `supabase/functions/_shared/gerado/usuario-sites.json`. Para atualizar: baixe a roda (`pip download --no-deps maigret`), extraia e rode `node scripts/importar-maigret.mjs maigret/resources/data.json X.Y.Z [limite]`. Ficam de fora sites desativados, com proteção anti-robô ou que exigem lógica especial; ficam os mais acessados e os de interesse no Brasil (padrão: 650).
 
 Avatar do bot: no @BotFather, `/setuserpic` → escolha o bot → envie `icons/bot-avatar-640.png`.
 

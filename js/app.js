@@ -383,6 +383,8 @@ const ROUTES = [
   [/^\/digital\/plataformas$/, renderPlataformas],
   [/^\/digital\/metadados$/, renderMetadados],
   [/^\/osint\/contas(?:\?.*)?$/, renderContas],
+  [/^\/osint\/usuario(?:\?.*)?$/, renderUsuario],
+  [/^\/osint\/telefone(?:\?.*)?$/, renderTelefone],
   [/^\/osint\/(captura|provedor|plataformas|metadados)$/, (k) => location.replace('#/digital/' + (k === 'captura' ? 'evidencia' : k))],
 ];
 
@@ -1407,6 +1409,18 @@ function renderOsint() {
         ${icon('mail-check')}
         <div class="grow"><div class="list-title">Contas vinculadas a e-mail</div>
           <div class="list-sub">Em quais de ~200 sites o e-mail tem cadastro, vazamentos e infostealer, com relatório em PDF</div></div>
+        ${icon('chevron-right', 'sm')}
+      </a>
+      <a class="list-item card" href="#/osint/usuario" style="margin-bottom:1rem">
+        ${icon('user-search')}
+        <div class="grow"><div class="list-title">Perfis por nome de usuário</div>
+          <div class="list-sub">Em quais de ~650 sites o apelido tem perfil (base do Maigret), com relatório em PDF</div></div>
+        ${icon('chevron-right', 'sm')}
+      </a>
+      <a class="list-item card" href="#/osint/telefone" style="margin-bottom:1rem">
+        ${icon('smartphone')}
+        <div class="grow"><div class="list-title">Telefone e ofício à operadora</div>
+          <div class="list-sub">DDD, região e tipo de linha, pesquisas e ofício de dados cadastrais</div></div>
         ${icon('chevron-right', 'sm')}
       </a>
 

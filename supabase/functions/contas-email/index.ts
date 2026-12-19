@@ -1,7 +1,9 @@
-// Contas vinculadas a um e-mail (motor portado do MailAccess).
+// Contas vinculadas a um e-mail (motor portado do MailAccess) ou a um nome de
+// usuário (sites do Maigret). Corpo: {email} ou {tipo:"usuario", valor}.
 // Chamada pelo app com a sessão do usuário. Responde em NDJSON: um evento por
 // linha (inicio, site, achado, dominio) e, no fim, {"tipo":"fim","resultado":…}.
 import { EMAIL_RE, verificarContas } from "../_shared/contas.ts";
+import { normalizarUsuario, USUARIO_RE, verificarUsuario } from "../_shared/usuario.ts";
 import { admin, EMAIL_PERMITIDO } from "../_shared/monitor.ts";
 import { CORS, json } from "../_shared/http.ts";
 
@@ -27,8 +29,12 @@ Deno.serve(async (req) => {
   if (!EMAIL_PERMITIDO.test(user.email ?? "")) return json({ erro: "Acesso restrito a e-mails institucionais." }, 403);
 
   const corpo = await req.json().catch(() => ({}));
+  const porUsuario = corpo.tipo === "usuario";
   const email = String(corpo.email ?? "").trim();
-  if (!EMAIL_RE.test(email)) return json({ erro: "Informe um e-mail válido." }, 400);
+  const usuario = normalizarUsuario(String(corpo.valor ?? ""));
+  if (porUsuario ? !USUARIO_RE.test(usuario) : !EMAIL_RE.test(email)) {
+    return json({ erro: porUsuario ? "Informe um nome de usuário válido (letras, números, ponto, hífen ou sublinhado)." : "Informe um e-mail válido." }, 400);
+  }
   if (!dentroDoLimite(user.id)) return json({ erro: `Limite de ${LIMITE} consultas a cada 10 minutos. Aguarde um pouco.` }, 429);
 
   const enc = new TextEncoder();
@@ -36,7 +42,7 @@ Deno.serve(async (req) => {
     async start(ctl) {
       const enviar = (o: unknown) => { try { ctl.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch { /* cliente saiu */ } };
       try {
-        const resultado = await verificarContas(email, enviar);
+        const resultado = porUsuario ? await verificarUsuario(usuario, enviar) : await verificarContas(email, enviar);
         enviar({ tipo: "fim", resultado });
       } catch (e) {
         enviar({ tipo: "erro", erro: e instanceof Error ? e.message : "Falha na consulta." });

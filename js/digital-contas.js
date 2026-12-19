@@ -5,7 +5,40 @@
    PlantãoCheck. O progresso chega em tempo real (NDJSON).
    ============================================================ */
 
-const CONTAS = { res: null, consultando: false, ctl: null };
+const CONTAS = { res: null, consultando: false };
+
+/** Chama a função contas-email (e-mail ou usuário) e repassa cada evento NDJSON; devolve o resultado final. */
+async function osintServidor(corpo, aoEvento) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) throw new Error('Sessão expirada. Entre novamente.');
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/contas-email`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(corpo),
+  });
+  if (!r.ok || !r.body) {
+    let msg = r.status === 404 ? 'A função contas-email ainda não foi implantada no servidor.' : `O servidor respondeu HTTP ${r.status}.`;
+    try { const j = await r.json(); if (j?.erro) msg = j.erro; } catch (e) { /* mantém */ }
+    throw new Error(msg);
+  }
+  const leitor = r.body.getReader(), dec = new TextDecoder();
+  let buf = '', fim = null;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const linha = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!linha) continue;
+      const ev = JSON.parse(linha);
+      if (ev.tipo === 'erro') throw new Error(ev.erro);
+      if (ev.tipo === 'fim') fim = ev.resultado; else aoEvento(ev);
+    }
+  }
+  if (!fim) throw new Error('A consulta foi interrompida antes do fim. Tente de novo.');
+  return fim;
+}
 
 const CONTAS_CATEGORIAS = {
   forum: 'Fórum', social_media: 'Rede social', shopping: 'Compras', dev: 'Programação', programing: 'Programação', learning: 'Educação',
@@ -89,42 +122,16 @@ async function contasConsultar() {
   };
   desenhar();
   try {
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) throw new Error('Sessão expirada. Entre novamente.');
-    CONTAS.ctl = new AbortController();
-    const r = await fetch(`${SUPABASE_URL}/functions/v1/contas-email`, {
-      method: 'POST', signal: CONTAS.ctl.signal,
-      headers: { Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
+    const fim = await osintServidor({ email }, (ev) => {
+      if (ev.tipo === 'inicio') vivo.total = ev.total;
+      else if (ev.tipo === 'site') {
+        vivo.feitos = ev.feitos;
+        if (ev.site.veredito === 'encontrado') vivo.enc.push(ev.site.dominio);
+        else if (ev.site.veredito === 'nao') vivo.nao++;
+        else vivo.inc++;
+      } else if (ev.tipo === 'achado') vivo.achados.push(ev.achado);
+      desenhar();
     });
-    if (!r.ok || !r.body) {
-      let msg = r.status === 404 ? 'A função contas-email ainda não foi implantada no servidor.' : `O servidor respondeu HTTP ${r.status}.`;
-      try { const j = await r.json(); if (j?.erro) msg = j.erro; } catch (e) { /* mantém */ }
-      throw new Error(msg);
-    }
-    const leitor = r.body.getReader(), dec = new TextDecoder();
-    let buf = '', fim = null;
-    for (;;) {
-      const { done, value } = await leitor.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const linha = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-        if (!linha) continue;
-        const ev = JSON.parse(linha);
-        if (ev.tipo === 'inicio') vivo.total = ev.total;
-        else if (ev.tipo === 'site') {
-          vivo.feitos = ev.feitos;
-          if (ev.site.veredito === 'encontrado') vivo.enc.push(ev.site.dominio);
-          else if (ev.site.veredito === 'nao') vivo.nao++;
-          else vivo.inc++;
-        } else if (ev.tipo === 'achado') vivo.achados.push(ev.achado);
-        else if (ev.tipo === 'fim') fim = ev.resultado;
-        else if (ev.tipo === 'erro') throw new Error(ev.erro);
-        desenhar();
-      }
-    }
     if (!fim) throw new Error('A consulta foi interrompida antes do fim. Tente de novo.');
     CONTAS.res = fim;
     if ($('ctProgresso')) { $('ctProgresso').innerHTML = ''; contasMostrar(fim); }

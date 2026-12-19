@@ -73,10 +73,10 @@ const AGENTES = [
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
 ];
-const agente = () => AGENTES[Math.floor(Math.random() * AGENTES.length)];
+export const agente = () => AGENTES[Math.floor(Math.random() * AGENTES.length)];
 
 const ENTIDADES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-function desescapar(s: string): string {
+export function desescapar(s: string): string {
   if (!s.includes("&")) return s;
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, c: string) => {
     if (c[0] === "#") {
@@ -115,18 +115,18 @@ function md5(texto: string): string {
 }
 
 /** Lê o corpo até MAX_CORPO bytes (páginas grandes estouram a CPU da função). */
-async function lerCorpo(r: Response): Promise<string> {
+export async function lerCorpo(r: Response, max = MAX_CORPO): Promise<string> {
   if (!r.body) return "";
   const leitor = r.body.getReader(), partes: Uint8Array[] = [];
   let total = 0;
   try {
-    while (total < MAX_CORPO) {
+    while (total < max) {
       const { done, value } = await leitor.read();
       if (done) break;
       partes.push(value); total += value.length;
     }
   } finally { leitor.cancel().catch(() => {}); }
-  const tudo = new Uint8Array(Math.min(total, MAX_CORPO));
+  const tudo = new Uint8Array(Math.min(total, max));
   let p = 0;
   for (const v of partes) { const fatia = v.subarray(0, tudo.length - p); tudo.set(fatia, p); p += fatia.length; if (p >= tudo.length) break; }
   return new TextDecoder().decode(tudo);
@@ -277,7 +277,7 @@ function seletor(corpo: string, sel: unknown): string | null {
 }
 
 /** Converte regex do Python para JavaScript (grupos nomeados e flags embutidas). */
-function regexPy(p: string): RegExp | null {
+export function regexPy(p: string): RegExp | null {
   try {
     let flags = "";
     const s = p.replace(/^\(\?([aiLmsux]+)\)/, (_, f: string) => { if (f.includes("i")) flags += "i"; if (f.includes("s")) flags += "s"; if (f.includes("m")) flags += "m"; return ""; })

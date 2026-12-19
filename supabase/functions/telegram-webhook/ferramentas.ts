@@ -1,6 +1,7 @@
 // Ferramentas de investigação digital pelo bot: IP/domínio/e-mail, pesquisa OSINT e análise de mídia.
 import { consultarRede, ErroConsulta, normalizarAlvo } from "../_shared/rede.ts";
-import { relatorioContas, relatorioMidia, relatorioRede } from "../_shared/relatorios.ts";
+import { relatorioContas, relatorioMidia, relatorioRede, relatorioUsuario } from "../_shared/relatorios.ts";
+import { categoriaUsuario, normalizarUsuario, TOTAL_SITES_USUARIO, USUARIO_RE, verificarUsuario } from "../_shared/usuario.ts";
 import { categoria, detalhesTexto, EMAIL_RE, TOTAL_SITES, verificarContas } from "../_shared/contas.ts";
 import { analisarMidia } from "../_shared/midia.ts";
 import { OSINT_BUSCAS, osintLinks } from "../_shared/gerado/osint.js";
@@ -142,6 +143,8 @@ function contasNoLimite(id: string): boolean {
   lista.push(agora); usosContas.set(id, lista); return true;
 }
 
+const LIMITE_MSG = "Limite de 8 verificações (e-mail ou usuário) a cada 10 minutos. Aguarde um pouco.";
+
 export async function contasBot(ctx: Ctx, termo: string, msgId?: number) {
   const email = termo.trim().split(/\s+/)[0] ?? "";
   if (!EMAIL_RE.test(email)) {
@@ -149,7 +152,7 @@ export async function contasBot(ctx: Ctx, termo: string, msgId?: number) {
     return;
   }
   if (!contasNoLimite(String(ctx.userId))) {
-    await enviarTelegram(ctx.chatId, "Limite de 8 verificações a cada 10 minutos. Aguarde um pouco.");
+    await enviarTelegram(ctx.chatId, LIMITE_MSG);
     return;
   }
   await enviarTelegram(ctx.chatId, `🔎 Verificando <code>${escHtml(email)}</code> em ${TOTAL_SITES} sites, vazamentos e perfis públicos… leva cerca de 20 segundos.\n<i>O titular não recebe aviso.</i>`, undefined, msgId);
@@ -181,4 +184,81 @@ export async function contasBot(ctx: Ctx, termo: string, msgId?: number) {
   await digitando(ctx.chatId, "upload_document");
   const pdf = await relatorioContas(r, await usuarioRelatorio(ctx));
   await enviarDocumento(ctx.chatId, nomeArquivoData("contas-" + email.replace(/[^\w.@-]/g, "_")), pdf, `Relatório de contas vinculadas a <b>${escHtml(email)}</b>.`);
+}
+
+/* ── Perfis por nome de usuário (base do Maigret) ─────────── */
+export async function usuarioBot(ctx: Ctx, termo: string, msgId?: number) {
+  const usuario = normalizarUsuario(termo.trim().split(/\s+/)[0] ?? "");
+  if (!USUARIO_RE.test(usuario)) {
+    await enviarTelegram(ctx.chatId, "Envie um nome de usuário (apelido), sem espaços. Exemplo:\n<code>/usuario joao.silva88</code>");
+    return;
+  }
+  if (!contasNoLimite(String(ctx.userId))) { await enviarTelegram(ctx.chatId, LIMITE_MSG); return; }
+  await enviarTelegram(ctx.chatId, `🔎 Procurando o usuário <code>${escHtml(usuario)}</code> em ${TOTAL_SITES_USUARIO} sites… leva de 30 a 60 segundos.\n<i>O titular não recebe aviso.</i>`, undefined, msgId);
+  await digitando(ctx.chatId);
+  const r = await verificarUsuario(usuario);
+  const enc = r.sites.filter((s) => s.veredito === "encontrado");
+  const nao = r.sites.filter((s) => s.veredito === "nao").length;
+  const inc = r.sites.filter((s) => s.veredito === "inconclusivo" || s.veredito === "nao_verificado").length;
+  const grupos = new Map<string, string[]>();
+  for (const s of enc.sort((a, b) => a.nome.localeCompare(b.nome))) {
+    const g = s.br ? "Sites brasileiros" : categoriaUsuario(s.tags);
+    grupos.set(g, [...(grupos.get(g) ?? []), `<a href="${escHtml(s.url)}">${escHtml(s.nome)}</a>`]);
+  }
+  const partes = [`<b>Perfis do usuário</b> <code>${escHtml(usuario)}</code>`, `\n<b>${enc.length}</b> perfis encontrados em ${r.sites.length} sites (${nao} sem perfil, ${inc} sem resposta conclusiva).`];
+  if (enc.length) {
+    partes.push([...grupos].sort((a, b) => (a[0] === "Sites brasileiros" ? -1 : b[0] === "Sites brasileiros" ? 1 : b[1].length - a[1].length))
+      .map(([g, l]) => `<b>${escHtml(g)}:</b> ${l.join(", ")}`).join("\n"));
+  }
+  partes.push("\n<i>Mesmo apelido não quer dizer mesma pessoa: confira foto, nome e contatos de cada perfil. Em investigação sigilosa, não acesse os perfis com conta pessoal.</i>");
+  let texto = partes.join("\n");
+  if (texto.length > 4000) texto = texto.slice(0, texto.lastIndexOf("</a>", 3900) + 4) + "…\n<i>(lista completa no PDF)</i>";
+  await enviarTelegram(ctx.chatId, texto, [[{ text: "Ver no app", url: `${APP_URL}app.html#/osint/usuario?u=${encodeURIComponent(usuario)}` }]]);
+  await digitando(ctx.chatId, "upload_document");
+  const pdf = await relatorioUsuario(r, await usuarioRelatorio(ctx));
+  await enviarDocumento(ctx.chatId, nomeArquivoData("usuario-" + usuario.replace(/[^\w.-]/g, "_")), pdf, `Relatório de perfis do usuário <b>${escHtml(usuario)}</b>.`);
+}
+
+/* ── Telefone: análise do número ──────────────────────────── */
+export function analisarTelefone(bruto: string) {
+  let d = String(bruto || "").replace(/\D/g, "");
+  if (/^\s*\+(?!\s*55)/.test(bruto) || /^(0[3589]00|[34]00\d)/.test(d)) return null; // internacional ou não geográfico
+  d = d.replace(/^(?:00)?55(?=\d{10,11}$)/, "").replace(/^0(?:\d{2})?(?=\d{10,11}$)/, "");
+  if (!/^\d{10,11}$/.test(d)) return null;
+  const ddd = d.slice(0, 2), num = d.slice(2);
+  const tipo = num.length === 9 && num[0] === "9" ? "Celular" : num.length === 8 && /[2-5]/.test(num[0]) ? "Fixo" : num.length === 8 ? "Celular sem o 9 inicial (formato antigo)" : "Formato incomum";
+  const fmt = num.length === 9 ? `${num.slice(0, 5)}-${num.slice(5)}` : `${num.slice(0, 4)}-${num.slice(4)}`;
+  return { ddd, num, tipo, nacional: `(${ddd}) ${fmt}`, e164: `+55${ddd}${num}` };
+}
+
+const MINUSC = new Set(["de", "da", "do", "das", "dos", "e", "d"]);
+function nomeCidade(c: string): string {
+  return c.toLowerCase().replace(/[\p{L}']+/gu, (w, i: number) => (i > 0 && MINUSC.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)));
+}
+
+export async function telefoneBot(ctx: Ctx, termo: string, msgId?: number) {
+  const a = analisarTelefone(termo);
+  if (!a) { await enviarTelegram(ctx.chatId, "Envie um número brasileiro com DDD. Exemplo:\n<code>/telefone (11) 91234-5678</code>\n<i>Números 0800/4004 e estrangeiros não são analisados.</i>"); return; }
+  await digitando(ctx.chatId);
+  let regiao = "não consultada";
+  try {
+    const r = await fetch(`https://brasilapi.com.br/api/ddd/v1/${a.ddd}`, { signal: AbortSignal.timeout(8000) });
+    const j = r.ok ? await r.json() : null;
+    if (j?.state) {
+      const c: string[] = (j.cities ?? []).map(nomeCidade).sort((x: string, y: string) => x.localeCompare(y, "pt"));
+      regiao = `${j.state} — ${c.length} municípios (${c.slice(0, 8).join(", ")}${c.length > 8 ? "…" : ""})`;
+    } else if (r.status === 404) regiao = "DDD inexistente";
+  } catch { /* região é complemento */ }
+  const links = (osintLinks("telefone", a.ddd + a.num) as { nome: string; url: string }[]);
+  const texto =
+    `<b>Telefone</b> <code>${escHtml(a.nacional)}</code>\n` +
+    `<b>Formato internacional:</b> ${escHtml(a.e164)}\n<b>Tipo de linha:</b> ${escHtml(a.tipo)}\n<b>DDD ${a.ddd}:</b> ${escHtml(regiao)}\n\n` +
+    "ℹ️ O DDD indica onde a linha foi habilitada, não onde a pessoa está. Com a portabilidade, o prefixo também não indica a operadora: confira na consulta da ABR Telecom.\n\n" +
+    "<b>Pesquisas</b>\n" + links.map((l) => `• <a href="${escHtml(l.url)}">${escHtml(l.nome)}</a>`).join("\n") +
+    "\n\n<i>Dados do titular (nome, CPF, filiação, endereço): ofício à operadora, gerado no app.</i>";
+  await enviarTelegram(ctx.chatId, texto, [
+    [{ text: "📡 Operadora atual (ABR Telecom)", url: "https://consultanumero.abrtelecom.com.br/consultanumero/consulta/consultaSituacaoAtualCtg" }],
+    [{ text: "💬 Abrir no WhatsApp", url: `https://wa.me/${a.e164.slice(1)}` }],
+    [{ text: "📝 Ofício à operadora no app", url: `${APP_URL}app.html#/osint/telefone?n=${encodeURIComponent(a.e164)}` }],
+  ], msgId);
 }

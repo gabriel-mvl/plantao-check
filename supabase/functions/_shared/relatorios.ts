@@ -3,6 +3,7 @@ import { limpar, Relatorio } from "./pdf.ts";
 import { dataHoraBrasilia, dataHoraUtc, type ResultadoRede } from "./rede.ts";
 import type { AnaliseMidia } from "./midia.ts";
 import { categoria, detalhesTexto, FLUXOS, type ResultadoContas } from "./contas.ts";
+import { categoriaUsuario, type ResultadoUsuario } from "./usuario.ts";
 
 export interface Usuario {
   nome: string | null;
@@ -121,6 +122,40 @@ export async function relatorioContas(r: ResultadoContas, u: Usuario): Promise<U
     "Relatório gerado pelo bot do PlantãoCheck, aplicativo web de apoio operacional, a partir de consultas automáticas a páginas públicas.",
     "Cadastro encontrado indica que o e-mail foi usado para criar uma conta no serviço; não identifica quem a utiliza, o nome do perfil nem a data de criação.",
     "Os serviços alteram suas páginas com frequência; a mesma consulta feita em outro momento pode ter resultado diferente.",
+    "Para dados cadastrais, registros de acesso e conteúdo, recomenda-se a requisição formal ao provedor do serviço, nos termos do Marco Civil da Internet.",
+  ]);
+  return await pdf.salvar();
+}
+
+export async function relatorioUsuario(r: ResultadoUsuario, u: Usuario): Promise<Uint8Array> {
+  const pdf = await Relatorio.criar(cab(u), "Relatório de verificação de perfis por nome de usuário");
+  const ini = new Date(r.inicio), fim = new Date(r.fim);
+  const enc = r.sites.filter((s) => s.veredito === "encontrado").sort((a, b) => Number(b.br) - Number(a.br) || a.nome.localeCompare(b.nome));
+  const nao = r.sites.filter((s) => s.veredito === "nao");
+  const inc = r.sites.filter((s) => s.veredito === "inconclusivo" || s.veredito === "nao_verificado");
+  let n = 0;
+  pdf.paragrafo(`Em ${dataHoraBrasilia(ini)} (horário de Brasília), ${quem(u)}, verificou, por meio do bot do PlantãoCheck no Telegram, em quais serviços de internet existe perfil público com o nome de usuário "${r.usuario}", com o resultado abaixo.`);
+  pdf.secao(`${++n}. Metodologia`);
+  pdf.paragrafo(`A verificação foi feita a partir do servidor do PlantãoCheck, sem login, acessando o endereço público do perfil em ${r.sites.length} serviços e comparando a resposta com as marcas de perfil existente e inexistente de cada serviço. Quando o serviço indicou perfil, a consulta foi repetida com um nome de usuário inventado (prova de controle); se também houve indicação de perfil, o resultado foi descartado como inconclusivo. A base de serviços e as regras de detecção são as do projeto de código aberto Maigret (licença MIT), adaptadas ao PlantãoCheck.`);
+  pdf.secao(`${++n}. Resumo`);
+  pdf.tabela([
+    ["Perfis encontrados", `${enc.length} de ${r.sites.length} serviços verificados`],
+    ["Sem perfil", String(nao.length)],
+    ["Sem resposta conclusiva", String(inc.length)],
+    ["Período da consulta", `${dataHoraBrasilia(ini)} a ${dataHoraBrasilia(fim)}`],
+  ], [32, 68]);
+  pdf.secao(`${++n}. Perfis encontrados`, 60);
+  if (enc.length) {
+    pdf.tabela([["Serviço", "Categoria", "Endereço do perfil"], ...enc.map((s) => [s.nome + (s.br ? " (BR)" : ""), categoriaUsuario(s.tags), s.url])], [24, 18, 58], { cabecalho: true });
+  } else pdf.paragrafo("Nenhum perfil encontrado nos serviços que responderam.");
+  pdf.secao(`${++n}. Serviços sem resposta conclusiva`);
+  pdf.paragrafo((inc.map((s) => s.nome + (s.controle ? "*" : "")).join(", ") || "nenhum") + ".", { tam: 8.5 });
+  pdf.paragrafo("Bloqueio contra robôs, limite de consultas, tempo esgotado ou resposta igual para qualquer nome de usuário. O resultado não indica nem descarta perfil. * Descartado pela prova de controle.", { tam: 9 });
+  pdf.assinatura(u.nome || "[nome]", u.cargo || "[cargo]");
+  pdf.notas("Notas sobre a ferramenta", [
+    "Relatório gerado pelo bot do PlantãoCheck, aplicativo web de apoio operacional, a partir de consultas automáticas a páginas públicas.",
+    "Perfil encontrado indica apenas que o nome de usuário existe no serviço. Pessoas diferentes podem usar o mesmo apelido: a vinculação ao investigado depende de análise do conteúdo de cada perfil (foto, nome, contatos, localidade).",
+    "Os perfis podem ser alterados ou apagados a qualquer momento; para uso como prova, preserve as páginas (captura com data e URL, ata notarial ou ferramenta de preservação).",
     "Para dados cadastrais, registros de acesso e conteúdo, recomenda-se a requisição formal ao provedor do serviço, nos termos do Marco Civil da Internet.",
   ]);
   return await pdf.salvar();

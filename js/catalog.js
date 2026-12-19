@@ -19,6 +19,8 @@ const CATALOG = [
   { id: 'osint-metadados', cat: 'digital', icon: 'image', title: 'Metadados e sinais de IA', sub: 'Data, aparelho, GPS, edição e marcas de imagem gerada por IA', action: { route: '/digital/metadados' } },
   { id: 'osint-plataformas', cat: 'digital', icon: 'gavel', title: 'Requisições às plataformas', sub: 'Canais oficiais, preservação, cadastro e emergência', action: { route: '/digital/plataformas' } },
   { id: 'osint-contas', cat: 'digital', icon: 'mail-check', title: 'Contas vinculadas a e-mail', sub: 'Cadastros em ~200 sites, vazamentos e infostealer, com relatório', action: { route: '/osint/contas' } },
+  { id: 'osint-usuario', cat: 'digital', icon: 'user-search', title: 'Perfis por nome de usuário', sub: 'Apelido em ~650 sites (Maigret), com relatório', action: { route: '/osint/usuario' } },
+  { id: 'osint-telefone', cat: 'digital', icon: 'smartphone', title: 'Telefone e ofício à operadora', sub: 'DDD, região, pesquisas e requisição de dados cadastrais', action: { route: '/osint/telefone' } },
   { id: 'osint', cat: 'digital', icon: 'user-search', title: 'OSINT — fontes abertas', sub: 'Pesquisa rápida e 129 fontes por categoria', action: { route: '/osint' } },
   // Plantão
   { id: 'checklists', cat: 'plantao', icon: 'list-checks', title: 'Checklists de ocorrência', sub: 'Passo a passo por tipo de ocorrência', action: { route: '/checklists' } },
