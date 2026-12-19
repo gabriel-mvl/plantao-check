@@ -14,8 +14,11 @@ const CATEGORIES = {
 // action: { route } navega · { doc } abre documento · { template } abre modelo · { href } abre em nova aba
 const CATALOG = [
   // Investigação digital
+  { id: 'osint-extrator', cat: 'digital', icon: 'file-search', title: 'Extrator de dados de texto', sub: 'Telefones, PIX, boletos, CPF/CNPJ, links e carteiras de uma conversa ou arquivo', action: { route: '/digital/extrator' } },
   { id: 'osint-captura', cat: 'digital', icon: 'fingerprint', title: 'Registro de evidência digital', sub: 'Conteúdo da internet, arquivos entregues ou tela de celular, com hash e termo', action: { route: '/digital/evidencia' } },
   { id: 'osint-provedor', cat: 'digital', icon: 'server', title: 'Provedor por IP, domínio ou e-mail', sub: 'Quem responde pelo acesso; ofício, representação e relatório em PDF', action: { route: '/digital/provedor' } },
+  { id: 'osint-site', cat: 'digital', icon: 'globe', title: 'Análise de site suspeito', sub: 'Idade, certificados, plataforma, contatos e rastreadores da página', action: { route: '/digital/site' } },
+  { id: 'osint-cripto', cat: 'digital', icon: 'key-round', title: 'Carteira de criptomoeda', sub: 'BTC, USDT-TRC20 e ETH: saldo, origem e destino dos valores, ofício à corretora', action: { route: '/digital/cripto' } },
   { id: 'osint-metadados', cat: 'digital', icon: 'image', title: 'Metadados e sinais de IA', sub: 'Data, aparelho, GPS, edição e marcas de imagem gerada por IA', action: { route: '/digital/metadados' } },
   { id: 'osint-plataformas', cat: 'digital', icon: 'gavel', title: 'Requisições às plataformas', sub: 'Canais oficiais, preservação, cadastro e emergência', action: { route: '/digital/plataformas' } },
   { id: 'osint-coleta', cat: 'digital', icon: 'users', title: 'Coleta em redes sociais', sub: 'Extensões de coleta, conferência de hashes e perfis em comum', action: { route: '/digital/coleta' } },

@@ -13,6 +13,8 @@ O PlantãoCheck inclui ou usa os componentes abaixo, cada um com sua própria li
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 | `vendor/qrcode-generator-1.4.4.js` | MIT | Kazuhiko Arase |
 | Definições de sites do [MailAccess](https://github.com/KatrielMoses/MailAccess) | `supabase/functions/_shared/gerado/contas-sites.json` e motor em `_shared/contas.ts` | MIT | Katriel Moses |
 | Base de sites e regras de detecção do [Maigret](https://github.com/soxoj/maigret) | `supabase/functions/_shared/gerado/usuario-sites.json` e motor em `_shared/usuario.ts` | MIT | Soxoj (Copyright (c) 2020-2026) |
+| Padrões de extração adaptados do [OSINT Brazuca Regex](https://github.com/osintbrazuca/osint-brazuca-regex) | `js/digital-extrator.js` | MIT | OSINT Brazuca (Copyright (c) 2021) |
+| Verificações inspiradas no [web-check](https://github.com/Lissy93/web-check) (reescritas, sem código copiado) | `supabase/functions/_shared/site.ts` e `js/digital-site.js` | MIT | Alicia Sykes |
 
 ## Usados pelas funções do servidor (baixados na implantação)
 
@@ -25,7 +27,7 @@ O PlantãoCheck inclui ou usa os componentes abaixo, cada um com sua própria li
 
 ## Serviços consultados (não incluídos)
 
-O app e as funções consultam serviços públicos de terceiros — por exemplo, BrasilAPI, RDAP (registro.br e rdap.org), ipinfo.io, Google Public DNS, XposedOrNot, Hudson Rock, Gravatar, GitHub, DataJud (CNJ) e DJEN — sujeitos aos termos de uso de cada um.
+O app e as funções consultam serviços públicos de terceiros — por exemplo, BrasilAPI, RDAP (registro.br e rdap.org), ipinfo.io, Google Public DNS, XposedOrNot, Hudson Rock, Gravatar, GitHub, DataJud (CNJ), DJEN, crt.sh, Internet Archive (Wayback Machine), Blockstream, TronGrid e Ethplorer — sujeitos aos termos de uso de cada um.
 
 ## Apenas indicados por link
 

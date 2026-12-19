@@ -112,6 +112,8 @@ A verificação de contas (`/contas` e a tela *Contas vinculadas a e-mail* do ap
 
 A busca por nome de usuário (`/usuario` e a tela *Perfis por nome de usuário*, mesma função `contas-email` com `{"tipo":"usuario","valor":"apelido"}`) usa a base de sites do [Maigret](https://github.com/soxoj/maigret) (MIT) em `supabase/functions/_shared/gerado/usuario-sites.json`. Para atualizar: baixe a roda (`pip download --no-deps maigret`), extraia e rode `node scripts/importar-maigret.mjs maigret/resources/data.json X.Y.Z [limite]`. Ficam de fora sites desativados, com proteção anti-robô ou que exigem lógica especial; ficam os mais acessados e os de interesse no Brasil (padrão: 650).
 
+A análise de site suspeito (tela *Análise de site suspeito*, mesma função `contas-email` com `{"tipo":"site","valor":"loja.com.br"}`) consulta RDAP, crt.sh, Google Public DNS, Internet Archive e a própria página, com no máximo 10 redirecionamentos e bloqueio de endereços internos/privados. Limite próprio: 20 análises por usuário a cada 10 minutos.
+
 Avatar do bot: no @BotFather, `/setuserpic` → escolha o bot → envie `icons/bot-avatar-640.png`.
 
 ## Teste

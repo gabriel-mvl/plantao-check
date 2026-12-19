@@ -96,6 +96,8 @@ function renderProvedor() {
   ['provData', 'provHora', 'provFuso'].forEach((id) => $(id).addEventListener('input', provConversao));
   alvo.addEventListener('keydown', (e) => { if (e.key === 'Enter') provConsultar(); });
   $('provConsultar').addEventListener('click', provConsultar);
+  const q = new URLSearchParams(location.hash.split('?')[1] || '').get('q');
+  if (q) { alvo.value = q; atualizar(); if (provNormalizar(q).tipo !== 'ip') provConsultar(); }
 }
 
 function provNormalizar(v) {
