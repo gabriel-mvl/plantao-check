@@ -313,8 +313,16 @@ function markActiveNav(path) {
   let target = '/' + (path.split('/')[1] || '');
   if (path.startsWith('/checklist/')) target = '/checklists';
   else if (path.startsWith('/ref/')) target = path;
+  // item mais específico que combina com o endereço: /osint/contas marca "Contas", não "OSINT"
+  const caminho = path.split('?')[0];
+  let melhor = '';
   document.querySelectorAll('[data-nav]').forEach((el) => {
-    if (el.dataset.nav === target) el.setAttribute('aria-current', 'page');
+    const n = el.dataset.nav;
+    if (n !== '/' && (caminho === n || caminho.startsWith(n + '/')) && n.length > melhor.length) melhor = n;
+  });
+  const navAlvo = path.startsWith('/checklist/') || path.startsWith('/ref/') || !melhor ? target : melhor;
+  document.querySelectorAll('[data-nav]').forEach((el) => {
+    if (el.dataset.nav === navAlvo) el.setAttribute('aria-current', 'page');
     else el.removeAttribute('aria-current');
   });
   document.querySelectorAll('.tabbar [data-route]').forEach((el) => {
