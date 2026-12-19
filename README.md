@@ -57,8 +57,8 @@ plantao-check/
 ├── fonts/                  # IBM Plex Sans/Mono (OFL)
 ├── vendor/supabase.js      # supabase-js 2.49.4 (UMD)
 ├── supabase/migrations/    # SQL: RLS, perfis, monitoramento de processos e agendamento
-├── supabase/functions/     # Funções do servidor (Deno): processos, telegram-webhook, monitorar-processos
-├── scripts/                # sincronizar-bot.mjs: copia osint.js e midia-nucleo.js para o bot
+├── supabase/functions/     # Funções do servidor (Deno): processos, contas-email, telegram-webhook, monitorar-processos
+├── scripts/                # sincronizar-bot.mjs (osint/mídia para o bot) e importar-mailaccess.mjs (sites do MailAccess)
 ├── docs/                   # Configuração do Supabase
 └── js/
     ├── theme.js            # Tema claro/escuro/sistema
@@ -106,6 +106,7 @@ plantao-check/
 | **Registro de evidência digital** | Seção *Investigação digital*. Três situações com termo próprio: conteúdo em fonte aberta na internet (URL, plataforma, perfil, Wayback), arquivos entregues por vítima ou testemunha (assinado também pelo entregante) e conteúdo exibido em celular (possuidor, base do acesso, devolução). Hash SHA-256 por arquivo calculado no aparelho, lista de hashes em .txt e conferência de integridade em lote (aceita o formato `sha256sum`). `js/digital-evidencia.js` |
 | **Provedor por IP, domínio ou e-mail** | Consulta RDAP (Registro.br, LACNIC, ARIN etc.), ipinfo.io e DNS do Google direto do navegador: titular, CNPJ, ASN, contato de abuso, hospedagem, servidor de e-mail. Converte fuso (UTC/Brasília), alerta sobre CGNAT e porta lógica e gera ofício de dados cadastrais e representação (art. 22 do Marco Civil). Gera **relatório em PDF** com as fontes consultadas, horário, hash SHA-256 de cada resposta, QR codes de conferência (WHOIS do Registro.br, ICANN, RDAP) e anexo com as respostas completas. `js/digital-provedor.js` |
 | **Requisições às plataformas** | Canais oficiais para autoridades (Meta, WhatsApp, Google, Apple, Microsoft, TikTok, X, Telegram, Discord e outros), quadro do que exige ordem judicial e gerador de pedido de preservação, dados cadastrais e emergência. |
+| **Contas vinculadas a e-mail** | Verifica em quais de ~200 sites um e-mail tem cadastro, consultando as telas públicas de cadastro e de entrada a partir do servidor (função `contas-email`), sem avisar o titular. Cada "encontrado" passa por prova de controle com um e-mail inventado. Complementa com Gravatar, GitHub, chave PGP, vazamentos (XposedOrNot), infostealer (Hudson Rock) e provedor do e-mail (MX). Progresso em tempo real e relatório em PDF; também no bot (`/contas`). Motor portado do [MailAccess](https://github.com/KatrielMoses/MailAccess), de Katriel Moses (MIT); atualize as definições com `node scripts/importar-mailaccess.mjs pasta/data versão`. `js/digital-contas.js` e `supabase/functions/_shared/contas.ts` |
 | **Metadados e sinais de IA** | Lê no aparelho, sem enviar o arquivo: formato real (assinatura do arquivo × extensão), EXIF/XMP/IPTC completos, ajustes da câmera, número de série, GPS com direção e precisão, miniatura embutida (alerta de recorte), qualidade JPEG estimada, indícios de captura de tela e Análise de Nível de Erro (ELA). Procura marcas de imagem gerada por IA: IPTC `digitalSourceType`, credenciais C2PA, parâmetros do Stable Diffusion e ComfyUI e menções a Midjourney, DALL·E, Firefly, Gemini, Meta AI e outros. A ausência de marcas não prova autenticidade. Endereço aproximado opcional (OpenStreetMap). Relatório em PDF. `js/digital-metadados.js` (regras em `js/midia-nucleo.js`, compartilhadas com o bot) |
 | **Busca global** | `Ctrl + K` (ou `/`) procura em atalhos, checklists, e-mails, quesitos, artigos, códigos e links. |
 

@@ -1,6 +1,6 @@
 // Bot do PlantãoCheck no Telegram.
 // Processos: /processos, /acompanhar, botões de detalhes, verificar, pausar e remover.
-// Investigação digital: /ip (IP, domínio, e-mail + PDF), /buscar (OSINT), foto ou vídeo como arquivo.
+// Investigação digital: /ip (IP, domínio, e-mail + PDF), /contas (cadastros de um e-mail + PDF), /buscar (OSINT), foto ou vídeo como arquivo.
 // Vínculo: /start <código> (gerado no app), /desconectar.
 // O Telegram envia o cabeçalho X-Telegram-Bot-Api-Secret-Token definido no setWebhook.
 import { somenteDigitos } from "../_shared/cnj.ts";
@@ -10,7 +10,7 @@ import { normalizarAlvo } from "../_shared/rede.ts";
 import { apiTelegram, editarMensagem, enviarTelegram, pedirResposta, responderBotao } from "../_shared/telegram.ts";
 import { AJUDA, COMANDOS, type Ctx, MENU, type Msg, PEDIR, semComando } from "./comum.ts";
 import { acompanhar, alternarPausa, confirmarRemocao, detalharProcesso, listarProcessos, remover, verificarAgora } from "./processos.ts";
-import { consultarRedeBot, midiaBot, osintBot, pdfMidia, pdfRede } from "./ferramentas.ts";
+import { consultarRedeBot, contasBot, midiaBot, osintBot, pdfMidia, pdfRede } from "./ferramentas.ts";
 
 const NAO_CONECTADO =
   "Este chat ainda não está conectado ao PlantãoCheck.\n\n" +
@@ -62,6 +62,7 @@ async function tratarMensagem(ctx: Ctx, m: Msg) {
     if (pedido.startsWith(PEDIR.rede)) return consultarRedeBot(ctx, texto, m.message_id);
     if (pedido.startsWith(PEDIR.osint)) return osintBot(ctx, texto, undefined, m.message_id);
     if (pedido.startsWith(PEDIR.processo)) return acompanhar(ctx, texto);
+    if (pedido.startsWith(PEDIR.contas)) return contasBot(ctx, texto, m.message_id);
   }
 
   switch (cmd) {
@@ -79,6 +80,9 @@ async function tratarMensagem(ctx: Ctx, m: Msg) {
     case "/buscar": case "/osint":
       if (!arg) { await pedirResposta(ctx.chatId, PEDIR.osint, "Nome, @usuário, telefone…"); return; }
       return osintBot(ctx, arg, undefined, m.message_id);
+    case "/contas":
+      if (!arg) { await pedirResposta(ctx.chatId, PEDIR.contas, "nome@provedor.com"); return; }
+      return contasBot(ctx, arg, m.message_id);
     case "/midia":
       await enviarTelegram(ctx.chatId, "Envie a foto ou o vídeo <b>como arquivo</b>: toque no 📎, escolha <i>Arquivo</i> e selecione o item. Fotos enviadas do jeito normal chegam sem metadados."); return;
     case "/desconectar":
@@ -98,6 +102,7 @@ async function tratarMensagem(ctx: Ctx, m: Msg) {
     const nome = { ip: "um endereço IP", dominio: "um domínio", email: "um e-mail" }[alvo.tipo];
     await enviarTelegram(ctx.chatId, `Parece ${nome}. O que deseja?`, [
       [{ text: "🌐 Titular e provedor", callback_data: "r:rede" }, { text: "🔎 Pesquisa OSINT", callback_data: "o:auto" }],
+      ...(alvo.tipo === "email" ? [[{ text: "📧 Contas vinculadas a este e-mail", callback_data: "c:email" }]] : []),
     ], m.message_id);
     return;
   }
@@ -127,6 +132,7 @@ async function tratarBotao(ctx: Ctx, q: Msg) {
     if (acao === "rede") return void await pedirResposta(ctx.chatId, PEDIR.rede, "177.33.10.20 ou golpe.com.br");
     if (acao === "osint") return void await pedirResposta(ctx.chatId, PEDIR.osint, "Nome, @usuário, telefone…");
     if (acao === "processo") return void await pedirResposta(ctx.chatId, PEDIR.processo, "1234567-89.2025.8.26.0000 apelido");
+    if (acao === "contas") return void await pedirResposta(ctx.chatId, PEDIR.contas, "nome@provedor.com");
     if (acao === "midia") return void await enviarTelegram(ctx.chatId, "Envie a foto ou o vídeo <b>como arquivo</b>: toque no 📎, escolha <i>Arquivo</i> e selecione o item. Fotos enviadas do jeito normal chegam sem metadados.");
     return;
   }
@@ -163,6 +169,12 @@ async function tratarBotao(ctx: Ctx, q: Msg) {
     await responderBotao(q.id);
     // na própria lista OSINT, o termo está na mensagem original do usuário
     return osintBot(ctx, termo, acao === "auto" ? undefined : acao, original?.message_id);
+  }
+  if (grupo === "c" && acao === "email") {
+    await responderBotao(q.id, "Verificando…");
+    // o e-mail vem da mensagem do usuário ou, no resultado de /ip, da linha "Domínio do e-mail"
+    const email = termo.match(/\S+@\S+/)?.[0] ?? String(msg?.text ?? "").match(/[^\s@]+@[^\s@]+\.[^\s@]+/)?.[0] ?? "";
+    return contasBot(ctx, email, original?.message_id);
   }
   if (grupo === "a" && acao === "pdf") {
     await responderBotao(q.id, "Gerando o relatório…");

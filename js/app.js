@@ -382,6 +382,7 @@ const ROUTES = [
   [/^\/digital\/provedor$/, renderProvedor],
   [/^\/digital\/plataformas$/, renderPlataformas],
   [/^\/digital\/metadados$/, renderMetadados],
+  [/^\/osint\/contas(?:\?.*)?$/, renderContas],
   [/^\/osint\/(captura|provedor|plataformas|metadados)$/, (k) => location.replace('#/digital/' + (k === 'captura' ? 'evidencia' : k))],
 ];
 
@@ -1401,6 +1402,13 @@ function renderOsint() {
       </header>
       <div class="callout warn" style="margin-bottom:1rem">${icon('triangle-alert')}<span>Só fontes abertas: nada aqui substitui requisição, ofício ou ordem judicial. Os termos pesquisados vão para sites de terceiros, que podem registrá-los — evite dados sensíveis da vítima e, em investigação sigilosa, não acesse perfis do alvo com conta pessoal. Para usar como prova, preserve a página (captura com data e URL, Wayback Machine) e documente o caminho da pesquisa.</span></div>
 
+
+      <a class="list-item card" href="#/osint/contas" style="margin-bottom:1rem">
+        ${icon('mail-check')}
+        <div class="grow"><div class="list-title">Contas vinculadas a e-mail</div>
+          <div class="list-sub">Em quais de ~200 sites o e-mail tem cadastro, vazamentos e infostealer, com relatório em PDF</div></div>
+        ${icon('chevron-right', 'sm')}
+      </a>
 
       <section class="card">
         <div class="card-head"><div><h2>Pesquisa rápida</h2><p>Digite um dado e abra a mesma pesquisa em várias fontes de uma vez.</p></div></div>

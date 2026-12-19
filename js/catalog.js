@@ -18,6 +18,7 @@ const CATALOG = [
   { id: 'osint-provedor', cat: 'digital', icon: 'server', title: 'Provedor por IP, domínio ou e-mail', sub: 'Quem responde pelo acesso; ofício, representação e relatório em PDF', action: { route: '/digital/provedor' } },
   { id: 'osint-metadados', cat: 'digital', icon: 'image', title: 'Metadados e sinais de IA', sub: 'Data, aparelho, GPS, edição e marcas de imagem gerada por IA', action: { route: '/digital/metadados' } },
   { id: 'osint-plataformas', cat: 'digital', icon: 'gavel', title: 'Requisições às plataformas', sub: 'Canais oficiais, preservação, cadastro e emergência', action: { route: '/digital/plataformas' } },
+  { id: 'osint-contas', cat: 'digital', icon: 'mail-check', title: 'Contas vinculadas a e-mail', sub: 'Cadastros em ~200 sites, vazamentos e infostealer, com relatório', action: { route: '/osint/contas' } },
   { id: 'osint', cat: 'digital', icon: 'user-search', title: 'OSINT — fontes abertas', sub: 'Pesquisa rápida e 129 fontes por categoria', action: { route: '/osint' } },
   // Plantão
   { id: 'checklists', cat: 'plantao', icon: 'list-checks', title: 'Checklists de ocorrência', sub: 'Passo a passo por tipo de ocorrência', action: { route: '/checklists' } },

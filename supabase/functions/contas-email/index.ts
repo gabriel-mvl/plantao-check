@@ -1,0 +1,48 @@
+// Contas vinculadas a um e-mail (motor portado do MailAccess).
+// Chamada pelo app com a sessão do usuário. Responde em NDJSON: um evento por
+// linha (inicio, site, achado, dominio) e, no fim, {"tipo":"fim","resultado":…}.
+import { EMAIL_RE, verificarContas } from "../_shared/contas.ts";
+import { admin, EMAIL_PERMITIDO } from "../_shared/monitor.ts";
+import { CORS, json } from "../_shared/http.ts";
+
+// Limite simples por usuário (por instância da função): evita uso em massa.
+const LIMITE = 8, JANELA_MS = 10 * 60 * 1000;
+const usos = new Map<string, number[]>();
+function dentroDoLimite(id: string): boolean {
+  const agora = Date.now();
+  const lista = (usos.get(id) ?? []).filter((t) => agora - t < JANELA_MS);
+  if (lista.length >= LIMITE) { usos.set(id, lista); return false; }
+  lista.push(agora); usos.set(id, lista);
+  return true;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ erro: "Método não permitido" }, 405);
+
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: auth, error: authErr } = await admin().auth.getUser(token);
+  const user = auth?.user;
+  if (authErr || !user) return json({ erro: "Sessão inválida. Entre novamente." }, 401);
+  if (!EMAIL_PERMITIDO.test(user.email ?? "")) return json({ erro: "Acesso restrito a e-mails institucionais." }, 403);
+
+  const corpo = await req.json().catch(() => ({}));
+  const email = String(corpo.email ?? "").trim();
+  if (!EMAIL_RE.test(email)) return json({ erro: "Informe um e-mail válido." }, 400);
+  if (!dentroDoLimite(user.id)) return json({ erro: `Limite de ${LIMITE} consultas a cada 10 minutos. Aguarde um pouco.` }, 429);
+
+  const enc = new TextEncoder();
+  const fluxo = new ReadableStream({
+    async start(ctl) {
+      const enviar = (o: unknown) => { try { ctl.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch { /* cliente saiu */ } };
+      try {
+        const resultado = await verificarContas(email, enviar);
+        enviar({ tipo: "fim", resultado });
+      } catch (e) {
+        enviar({ tipo: "erro", erro: e instanceof Error ? e.message : "Falha na consulta." });
+      }
+      try { ctl.close(); } catch { /* já fechado */ }
+    },
+  });
+  return new Response(fluxo, { headers: { ...CORS, "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } });
+});

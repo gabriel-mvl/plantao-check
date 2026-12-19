@@ -1,6 +1,7 @@
 // Ferramentas de investigação digital pelo bot: IP/domínio/e-mail, pesquisa OSINT e análise de mídia.
 import { consultarRede, ErroConsulta, normalizarAlvo } from "../_shared/rede.ts";
-import { relatorioMidia, relatorioRede } from "../_shared/relatorios.ts";
+import { relatorioContas, relatorioMidia, relatorioRede } from "../_shared/relatorios.ts";
+import { categoria, detalhesTexto, EMAIL_RE, TOTAL_SITES, verificarContas } from "../_shared/contas.ts";
 import { analisarMidia } from "../_shared/midia.ts";
 import { OSINT_BUSCAS, osintLinks } from "../_shared/gerado/osint.js";
 import { baixarArquivo, digitando, enviarDocumento, enviarTelegram, escHtml, type Teclado } from "../_shared/telegram.ts";
@@ -24,6 +25,7 @@ export async function consultarRedeBot(ctx: Ctx, termo: string, msgId?: number) 
       `\n\n<i>Fontes: ${escHtml(r.fontes.map((f) => f.rotulo.split(" — ")[0]).filter((v, i, a) => a.indexOf(v) === i).join(", "))}. Consulta em ${escHtml(r.consultadoEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }))}.</i>`;
     const teclado: Teclado = [
       [{ text: "📄 Relatório em PDF", callback_data: "r:pdf" }, ...(r.tipo !== "ip" && r.pares.find(([k]) => k === "IP do site") ? [{ text: "🌐 Consultar o IP do site", callback_data: "r:ipsite" }] : [])],
+      ...(r.tipo === "email" ? [[{ text: "📧 Contas vinculadas a este e-mail", callback_data: "c:email" }]] : []),
       [{ text: "Ofício e representação no app", url: APP_URL + "app.html#/digital/provedor" }],
       ...r.conferir.map((c) => [{ text: `Conferir: ${c.rotulo}`, url: c.url }]),
     ];
@@ -77,6 +79,7 @@ export async function osintBot(ctx: Ctx, termo: string, tipo?: string, msgId?: n
     outros.map((k) => ({ text: `Pesquisar como ${ROTULOS[k]}`, callback_data: `o:${k}` })).slice(0, 2),
     outros.map((k) => ({ text: `Pesquisar como ${ROTULOS[k]}`, callback_data: `o:${k}` })).slice(2, 4),
     ...((tp === "ip" || tp === "dominio" || tp === "email") ? [[{ text: "🌐 Consultar titular e provedor", callback_data: "r:rede" }]] : []),
+    ...(tp === "email" ? [[{ text: "📧 Contas vinculadas a este e-mail", callback_data: "c:email" }]] : []),
   ].filter((l) => l.length);
   await enviarTelegram(ctx.chatId, texto, teclado, msgId);
 }
@@ -129,4 +132,53 @@ export async function pdfMidia(ctx: Ctx, original: Msg) {
   const r = await analisarMidia(bytes, a.nome, a.mime);
   const pdf = await relatorioMidia(r, await usuarioRelatorio(ctx));
   await enviarDocumento(ctx.chatId, nomeArquivoData("metadados"), pdf, `Relatório de metadados de <b>${escHtml(a.nome)}</b>.`);
+}
+
+/* ── Contas vinculadas a e-mail (motor portado do MailAccess) ── */
+const usosContas = new Map<string, number[]>();
+function contasNoLimite(id: string): boolean {
+  const agora = Date.now(), lista = (usosContas.get(id) ?? []).filter((t) => agora - t < 600_000);
+  if (lista.length >= 8) { usosContas.set(id, lista); return false; }
+  lista.push(agora); usosContas.set(id, lista); return true;
+}
+
+export async function contasBot(ctx: Ctx, termo: string, msgId?: number) {
+  const email = termo.trim().split(/\s+/)[0] ?? "";
+  if (!EMAIL_RE.test(email)) {
+    await enviarTelegram(ctx.chatId, "Envie um e-mail válido. Exemplo:\n<code>/contas nome@provedor.com</code>");
+    return;
+  }
+  if (!contasNoLimite(String(ctx.userId))) {
+    await enviarTelegram(ctx.chatId, "Limite de 8 verificações a cada 10 minutos. Aguarde um pouco.");
+    return;
+  }
+  await enviarTelegram(ctx.chatId, `🔎 Verificando <code>${escHtml(email)}</code> em ${TOTAL_SITES} sites, vazamentos e perfis públicos… leva cerca de 20 segundos.\n<i>O titular não recebe aviso.</i>`, undefined, msgId);
+  await digitando(ctx.chatId);
+  const r = await verificarContas(email);
+  const enc = r.sites.filter((s) => s.veredito === "encontrado");
+  const nao = r.sites.filter((s) => s.veredito === "nao").length;
+  const inc = r.sites.length - enc.length - nao;
+  const porCat = new Map<string, string[]>();
+  for (const s of enc) {
+    const d = detalhesTexto(s.detalhes, ", ");
+    porCat.set(categoria(s.categoria), [...(porCat.get(categoria(s.categoria)) ?? []), escHtml(s.dominio) + (d ? ` (${escHtml(d)})` : "")]);
+  }
+  const partes = [`<b>Contas vinculadas a</b> <code>${escHtml(email)}</code>`];
+  if (r.dominio) partes.push(`Provedor do e-mail: ${escHtml(r.dominio.provedor)}${r.dominio.descartavel ? " — ⚠️ <b>e-mail descartável</b>" : ""}`);
+  partes.push(`\n<b>${enc.length}</b> cadastros encontrados em ${r.sites.length} sites (${nao} sem cadastro, ${inc} sem resposta conclusiva).`);
+  if (enc.length) partes.push([...porCat].sort((a, b) => b[1].length - a[1].length).map(([c, l]) => `<b>${escHtml(c)}:</b> ${l.join(", ")}`).join("\n"));
+  for (const a of r.achados) {
+    const icone = a.grau === "alerta" ? "⚠️" : "✅";
+    const itens = a.itens.filter(([k]) => k !== "Foto").map(([k, v]) => `${escHtml(k)}: ${escHtml(v)}`).join(" · ");
+    const lista = a.lista?.length ? "\n" + (a.modulo === "xposedornot" ? escHtml(a.lista.slice(0, 25).join(", ")) + (a.lista.length > 25 ? ` e mais ${a.lista.length - 25}` : "") : a.lista.slice(0, 3).map((x) => "• " + escHtml(x)).join("\n")) : "";
+    partes.push(`\n${icone} <b>${escHtml(a.titulo)}</b>${a.url ? ` — ${escHtml(a.url)}` : ""}\n${itens}${lista}`);
+  }
+  if (r.falhas.length) partes.push(`\n<i>Fontes indisponíveis: ${escHtml(r.falhas.join(", "))}.</i>`);
+  partes.push("\n<i>Cadastro encontrado indica que o e-mail foi usado para criar a conta, não quem a usa. Para dados cadastrais e registros de acesso, use a requisição formal à plataforma.</i>");
+  let texto = partes.join("\n");
+  if (texto.length > 4000) texto = texto.slice(0, 3950) + "…\n<i>(lista completa no PDF)</i>";
+  await enviarTelegram(ctx.chatId, texto, [[{ text: "Ver no app", url: `${APP_URL}app.html#/osint/contas?email=${encodeURIComponent(email)}` }]]);
+  await digitando(ctx.chatId, "upload_document");
+  const pdf = await relatorioContas(r, await usuarioRelatorio(ctx));
+  await enviarDocumento(ctx.chatId, nomeArquivoData("contas-" + email.replace(/[^\w.@-]/g, "_")), pdf, `Relatório de contas vinculadas a <b>${escHtml(email)}</b>.`);
 }

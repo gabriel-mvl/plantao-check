@@ -321,6 +321,7 @@ async function provDominio(t, out) {
         ${/cloudflare/i.test(hospedagem?.nome || '') ? `<div class="callout" style="margin-top:.75rem">${icon('info')}<span>O site está atrás da Cloudflare, que esconde a hospedagem real. A Cloudflare informa a hospedagem de origem mediante requisição ou ordem.</span></div>` : ''}
         <div class="copy-bar">
           ${ips[0] ? `<button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('provAlvo').value='${esc(ips[0])}';provConsultar()">${icon('server', 'sm')}Consultar o IP do site</button>` : ''}
+          ${t.tipo === 'email' ? `<a class="btn btn-secondary btn-sm" href="#/osint/contas?email=${encodeURIComponent(t.valor)}">${icon('mail-check', 'sm')}Contas vinculadas a este e-mail</a>` : ''}
           <a class="btn btn-ghost btn-sm" href="#/digital/plataformas">${icon('gavel', 'sm')}Como requisitar às plataformas</a>
           ${ehBr ? `<a class="btn btn-ghost btn-sm" href="https://registro.br/tecnologia/ferramentas/whois/?search=${encodeURIComponent(dom)}" target="_blank" rel="noopener noreferrer">${icon('external-link', 'sm')}WHOIS no Registro.br</a>` : ''}
         </div>

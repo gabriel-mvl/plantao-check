@@ -2,6 +2,7 @@
 import { limpar, Relatorio } from "./pdf.ts";
 import { dataHoraBrasilia, dataHoraUtc, type ResultadoRede } from "./rede.ts";
 import type { AnaliseMidia } from "./midia.ts";
+import { categoria, detalhesTexto, FLUXOS, type ResultadoContas } from "./contas.ts";
 
 export interface Usuario {
   nome: string | null;
@@ -73,6 +74,54 @@ export async function relatorioMidia(a: AnaliseMidia, u: Usuario): Promise<Uint8
     "A ferramenta examina apenas marcas gravadas no arquivo (metadados e manifestos) e não analisa o conteúdo visual. A ausência de marcas não comprova autenticidade: elas são facilmente removidas, inclusive por aplicativos de mensagem e redes sociais, e marcas d’água invisíveis (como o SynthID, do Google) não são detectáveis por este método.",
     "A qualidade JPEG é estimativa. Para análise de nível de erro (ELA) e visualização da miniatura embutida, use a ferramenta Metadados e sinais de IA do app.",
     "Em caso relevante, recomenda-se o encaminhamento do arquivo original para exame pericial.",
+  ]);
+  return await pdf.salvar();
+}
+
+export async function relatorioContas(r: ResultadoContas, u: Usuario): Promise<Uint8Array> {
+  const pdf = await Relatorio.criar(cab(u), "Relatório de verificação de contas vinculadas a e-mail");
+  const ini = new Date(r.inicio), fim = new Date(r.fim);
+  const enc = r.sites.filter((s) => s.veredito === "encontrado"), nao = r.sites.filter((s) => s.veredito === "nao");
+  const inc = r.sites.filter((s) => s.veredito !== "encontrado" && s.veredito !== "nao");
+  let n = 0;
+  pdf.paragrafo(`Em ${dataHoraBrasilia(ini)} (horário de Brasília), ${quem(u)}, verificou, por meio do bot do PlantãoCheck no Telegram, em quais serviços de internet o endereço de e-mail ${r.email} possui cadastro, com o resultado abaixo.`);
+  pdf.secao(`${++n}. Metodologia`);
+  pdf.paragrafo(`A verificação foi feita a partir do servidor do PlantãoCheck, sem login, nas páginas públicas de cadastro e de entrada de ${r.sites.length} serviços. Cada serviço informa, ao receber o e-mail, se ele já está em uso. Quando o serviço indicou cadastro, a mesma consulta foi repetida com um e-mail inventado do mesmo domínio (prova de controle); se o serviço também indicou cadastro para o e-mail inventado, o resultado foi descartado como inconclusivo. Nenhuma verificação envia mensagem ou código ao titular. O motor de verificação é o do projeto de código aberto MailAccess (licença MIT), adaptado ao PlantãoCheck.`);
+  pdf.paragrafo("Complementam a verificação: perfil público vinculado ao e-mail no Gravatar e no GitHub, chave PGP publicada em keys.openpgp.org, presença em vazamentos de dados públicos (XposedOrNot), registro de infecção por programa ladrão de senhas (Hudson Rock) e servidores de e-mail do domínio (DNS).");
+  pdf.secao(`${++n}. Resumo`);
+  pdf.tabela([
+    ["Cadastros encontrados", `${enc.length} de ${r.sites.length} serviços verificados`],
+    ["Sem cadastro", String(nao.length)],
+    ["Sem resposta conclusiva", String(inc.length)],
+    ...(r.dominio ? [["Provedor do e-mail", r.dominio.provedor + (r.dominio.descartavel ? " — domínio de e-mail descartável" : "")], ["Servidores de e-mail (MX)", r.dominio.mx.join(", ") || "nenhum"]] : []),
+    ["Período da consulta", `${dataHoraBrasilia(ini)} a ${dataHoraBrasilia(fim)}`],
+  ], [32, 68]);
+  pdf.secao(`${++n}. Cadastros encontrados`);
+  if (enc.length) {
+    pdf.tabela([["Serviço", "Categoria", "Forma de verificação", "Dados informados pelo serviço"],
+      ...enc.map((s) => [s.dominio, categoria(s.categoria), FLUXOS[s.fluxo] || "consulta pública", detalhesTexto(s.detalhes, "\n") || "—"])], [25, 19, 20, 36], { cabecalho: true });
+  } else pdf.paragrafo("Nenhum cadastro encontrado nos serviços que responderam.");
+  if (r.achados.length) {
+    pdf.secao(`${++n}. Perfis públicos e exposição`);
+    for (const a of r.achados) {
+      pdf.paragrafo(`${a.titulo}${a.url ? ` — ${a.url}` : ""}`, { negrito: true, tam: 10, espaco: 3 });
+      const linhas = a.itens.map(([k, v]) => [k, v]);
+      // listas longas vão em parágrafo: uma linha de tabela não pode passar de uma página
+      const longa = (a.lista?.length ?? 0) > 12;
+      if (a.lista?.length && !longa) linhas.push(["Registros", a.lista.join("\n")]);
+      pdf.tabela(linhas, [32, 68]);
+      if (longa) pdf.paragrafo(a.modulo === "xposedornot" ? a.lista!.join(", ") + "." : a.lista!.map((x) => "• " + x).join("\n"), { tam: 8.5 });
+    }
+  }
+  pdf.secao(`${++n}. Serviços sem resposta conclusiva`);
+  pdf.paragrafo((inc.map((s) => s.dominio).join(", ") || "nenhum") + ".", { tam: 8.5 });
+  pdf.paragrafo("Bloqueio contra robôs, limite de consultas, alteração do serviço ou resposta igual para qualquer e-mail. O resultado não indica nem descarta cadastro.", { tam: 9 });
+  pdf.assinatura(u.nome || "[nome]", u.cargo || "[cargo]");
+  pdf.notas("Notas sobre a ferramenta", [
+    "Relatório gerado pelo bot do PlantãoCheck, aplicativo web de apoio operacional, a partir de consultas automáticas a páginas públicas.",
+    "Cadastro encontrado indica que o e-mail foi usado para criar uma conta no serviço; não identifica quem a utiliza, o nome do perfil nem a data de criação.",
+    "Os serviços alteram suas páginas com frequência; a mesma consulta feita em outro momento pode ter resultado diferente.",
+    "Para dados cadastrais, registros de acesso e conteúdo, recomenda-se a requisição formal ao provedor do serviço, nos termos do Marco Civil da Internet.",
   ]);
   return await pdf.salvar();
 }
