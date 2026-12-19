@@ -18,6 +18,7 @@ const CATALOG = [
   { id: 'osint-provedor', cat: 'digital', icon: 'server', title: 'Provedor por IP, domínio ou e-mail', sub: 'Quem responde pelo acesso; ofício, representação e relatório em PDF', action: { route: '/digital/provedor' } },
   { id: 'osint-metadados', cat: 'digital', icon: 'image', title: 'Metadados e sinais de IA', sub: 'Data, aparelho, GPS, edição e marcas de imagem gerada por IA', action: { route: '/digital/metadados' } },
   { id: 'osint-plataformas', cat: 'digital', icon: 'gavel', title: 'Requisições às plataformas', sub: 'Canais oficiais, preservação, cadastro e emergência', action: { route: '/digital/plataformas' } },
+  { id: 'osint-coleta', cat: 'digital', icon: 'users', title: 'Coleta em redes sociais', sub: 'Extensões de coleta, conferência de hashes e perfis em comum', action: { route: '/digital/coleta' } },
   { id: 'osint-contas', cat: 'digital', icon: 'mail-check', title: 'Contas vinculadas a e-mail', sub: 'Cadastros em ~200 sites, vazamentos e infostealer, com relatório', action: { route: '/osint/contas' } },
   { id: 'osint-usuario', cat: 'digital', icon: 'user-search', title: 'Perfis por nome de usuário', sub: 'Apelido em ~650 sites (Maigret), com relatório', action: { route: '/osint/usuario' } },
   { id: 'osint-telefone', cat: 'digital', icon: 'smartphone', title: 'Telefone e ofício à operadora', sub: 'DDD, região, pesquisas e requisição de dados cadastrais', action: { route: '/osint/telefone' } },

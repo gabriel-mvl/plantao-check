@@ -382,6 +382,7 @@ const ROUTES = [
   [/^\/digital\/provedor$/, renderProvedor],
   [/^\/digital\/plataformas$/, renderPlataformas],
   [/^\/digital\/metadados$/, renderMetadados],
+  [/^\/digital\/coleta$/, renderColeta],
   [/^\/osint\/contas(?:\?.*)?$/, renderContas],
   [/^\/osint\/usuario(?:\?.*)?$/, renderUsuario],
   [/^\/osint\/telefone(?:\?.*)?$/, renderTelefone],
